@@ -1,6 +1,6 @@
 # IRISGATE – Smart Gate Iris Recognition System
 
-**In English:** IRISGATE is an iris-recognition access-control system for smart gates. It runs on a Raspberry Pi with a camera and an Arduino-driven door lock: a PyTorch model (IrisNet with an ArcFace head) identifies a person from a single eye image, a quality gate rejects blurred or badly lit frames before inference, and the door opens over serial when the match passes the threshold. The project includes a desktop GUI for verification, employee registration, check-in and check-out, a headless mode for running on the Pi over SSH, encrypted local storage for employee and attendance records, and the trained weights with an evaluation report. The dataset used for training, validation and testing (2,000 iris images for 100 identities, sourced from Kaggle) is included under `data/`.
+**In English:** IRISGATE is an iris-recognition access-control system for smart gates. It runs on a Raspberry Pi with a camera and an Arduino-driven door lock: a PyTorch model (IrisNet with an ArcFace head) identifies a person from a single eye image, a quality gate rejects blurred or badly lit frames before inference, and the door opens over serial when the match passes the threshold. The project includes a desktop GUI for verification, employee registration, check-in and check-out, a headless mode for running on the Pi over SSH, encrypted local storage for employee and attendance records, and the trained weights with an evaluation report. The dataset used for training, validation and testing is a 100-identity, 2,000-image subset of [CASIA-Iris-Thousand](http://www.cbsr.ia.ac.cn/china/Iris%20Databases%20CH.asp), published by the Center for Biometrics and Security Research (CASIA) and also available on [Kaggle](https://www.kaggle.com/datasets/sondosaabed/casia-iris-thousand). The full dataset contains 20,000 images; this project uses only 100 of its subjects. The subset is included under `data/`.
 
 نظام ذكاء اصطناعي متكامل للتحقق من الهوية عبر **قزحية العين (Iris Recognition)** للتحكم في البوابات الذكية، مصمم للعمل على أجهزة **Raspberry Pi** مع كاميرا ومتحكم **Arduino**، ومزود بواجهة رسومية (GUI) ونظام تسجيل حضور وانصراف.
 
@@ -22,7 +22,7 @@ IRISGATE/
 ├── iris_model_scripted.pt           # نسخة TorchScript الجاهزة للنشر
 ├── iris_model_eval_report.json      # تقرير التقييم على مجموعة الاختبار
 ├── iris_model_confusion_matrix.npy  # مصفوفة الارتباك (100×100)
-├── data/                            # بيانات التدريب والتحقق والاختبار (مصدرها Kaggle)
+├── data/                            # بيانات التدريب والتحقق والاختبار (CASIA-Iris-Thousand)
 │   ├── folders/train|val|test/      # 1400 / 300 / 300 صورة (100 هوية)
 │   ├── arrays/                      # X_train / X_val / X_test و y_* بصيغة .npy
 │   └── label_mapping.csv            # ربط person_id بالـ label
@@ -31,7 +31,9 @@ IRISGATE/
 └── README.md                        # هذا الملف
 ```
 
-> **بيانات التدريب:** موجودة في فولدر `data/` جوه الريبو (2000 صورة JPG لـ100 هوية: 1400 تدريب / 300 تحقق / 300 اختبار، مع الـarrays و`label_mapping.csv`). المصدر: **Kaggle**.
+> **بيانات التدريب:** موجودة في فولدر `data/` جوه الريبو (2000 صورة JPG لـ100 هوية: 1400 تدريب / 300 تحقق / 300 اختبار، مع الـarrays و`label_mapping.csv`).
+>
+> **المصدر:** [CASIA-Iris-Thousand](http://www.cbsr.ia.ac.cn/china/Iris%20Databases%20CH.asp) من CASIA / Center for Biometrics and Security Research، ومتاح كذلك على [Kaggle](https://www.kaggle.com/datasets/sondosaabed/casia-iris-thousand). الداتاسيت الكامل فيه 20,000 صورة؛ المشروع هنا استخدم 100 شخص بس منهم (2000 صورة).
 
 > **ملاحظة:** الملفات التالية يتم إنشاؤها تلقائياً عند أول تشغيل ولا تُرفق في الحزمة:
 > - `company.db` (قاعدة بيانات الموظفين المشفرة)
