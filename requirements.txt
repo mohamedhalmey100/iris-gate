@@ -1,0 +1,8 @@
+opencv-python
+mediapipe
+numpy
+pillow
+torch
+torchvision
+cryptography
+pyserial

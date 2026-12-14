@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Runtime data and secrets (generated on first run)
+company.db
+attendance.db
+secret.key
+*.db-journal
+
+# Training data (not distributed with the repository)
+prepared_iris_data/
+prepared_iris_data.zip
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
