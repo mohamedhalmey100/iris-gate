@@ -35,7 +35,7 @@ iris/
 ├── company.db              ← قاعدة بيانات الموظفين المشفرة
 ├── attendance.db           ← قاعدة بيانات الحضور والانصراف
 ├── secret.key              ← مفتاح التشفير (Fernet)
-└── prepared_iris_data.zip  ← بيانات التدريب والاختبار
+└── data/                   ← بيانات التدريب والتحقق والاختبار (مرفوعة في الريبو)
 ```
 
 ---
@@ -44,6 +44,8 @@ iris/
 
 ### المصدر
 تم استخدام بيانات صور قزحية العين من مجموعة بيانات متخصصة تحتوي على صور عالية الجودة للقزحية. البيانات محضرة مسبقاً ومقسمة بشكل سليم لمنع تسريب البيانات (Data Leakage).
+
+الداتاسيت هو **CASIA-Iris-Thousand** من CASIA / Center for Biometrics and Security Research ([الموقع الرسمي](http://www.cbsr.ia.ac.cn/china/Iris%20Databases%20CH.asp))، ومتاح كذلك على [Kaggle](https://www.kaggle.com/datasets/sondosaabed/casia-iris-thousand). الداتاسيت الكامل فيه 20,000 صورة؛ المشروع هنا استخدم subset منه فيه 100 شخص بس (2000 صورة)، وهو الموجود في فولدر `data/`.
 
 ### التقسيم
 البيانات مقسمة إلى 3 مجموعات منفصلة:
@@ -60,7 +62,7 @@ iris/
 
 ### هيكل البيانات
 ```
-prepared_iris_data/
+data/
 ├── folders/
 │   ├── train/          ← 100 مجلد (P_000..P_099) × ~14 صورة
 │   ├── val/            ← 100 مجلد × 3 صور
@@ -471,19 +473,17 @@ pip install -r requirements.txt
 | `pyserial` | اتصال Serial مع Arduino |
 
 ### 2. تجهيز البيانات
-```bash
-# فك ضغط البيانات
-unzip prepared_iris_data.zip -d prepared_iris_data
-```
+
+البيانات جاهزة في فولدر `data/` جوه الريبو ومش محتاجة فك ضغط.
 
 ### 3. التدريب
 ```bash
-python iris_access.py train --data prepared_iris_data/folders --epochs 30 --out iris_model.pt
+python iris_access.py train --data data/folders --epochs 30 --out iris_model.pt
 ```
 
 ### 4. التقييم
 ```bash
-python iris_access.py eval --data prepared_iris_data/folders/test --model iris_model.pt
+python iris_access.py eval --data data/folders/test --model iris_model.pt
 ```
 
 ### 5. تصدير للنشر
