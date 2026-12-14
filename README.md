@@ -1,6 +1,6 @@
 # IRISGATE – Smart Gate Iris Recognition System
 
-**In English:** IRISGATE is an iris-recognition access-control system for smart gates. It runs on a Raspberry Pi with a camera and an Arduino-driven door lock: a PyTorch model (IrisNet with an ArcFace head) identifies a person from a single eye image, a quality gate rejects blurred or badly lit frames before inference, and the door opens over serial when the match passes the threshold. The project includes a desktop GUI for verification, employee registration, check-in and check-out, a headless mode for running on the Pi over SSH, encrypted local storage for employee and attendance records, and the trained weights with an evaluation report. The training dataset itself is not part of this repository.
+**In English:** IRISGATE is an iris-recognition access-control system for smart gates. It runs on a Raspberry Pi with a camera and an Arduino-driven door lock: a PyTorch model (IrisNet with an ArcFace head) identifies a person from a single eye image, a quality gate rejects blurred or badly lit frames before inference, and the door opens over serial when the match passes the threshold. The project includes a desktop GUI for verification, employee registration, check-in and check-out, a headless mode for running on the Pi over SSH, encrypted local storage for employee and attendance records, and the trained weights with an evaluation report. The dataset used for training, validation and testing (2,000 iris images for 100 identities, sourced from Kaggle) is included under `data/`.
 
 نظام ذكاء اصطناعي متكامل للتحقق من الهوية عبر **قزحية العين (Iris Recognition)** للتحكم في البوابات الذكية، مصمم للعمل على أجهزة **Raspberry Pi** مع كاميرا ومتحكم **Arduino**، ومزود بواجهة رسومية (GUI) ونظام تسجيل حضور وانصراف.
 
@@ -22,12 +22,16 @@ IRISGATE/
 ├── iris_model_scripted.pt           # نسخة TorchScript الجاهزة للنشر
 ├── iris_model_eval_report.json      # تقرير التقييم على مجموعة الاختبار
 ├── iris_model_confusion_matrix.npy  # مصفوفة الارتباك (100×100)
+├── data/                            # بيانات التدريب والتحقق والاختبار (مصدرها Kaggle)
+│   ├── folders/train|val|test/      # 1400 / 300 / 300 صورة (100 هوية)
+│   ├── arrays/                      # X_train / X_val / X_test و y_* بصيغة .npy
+│   └── label_mapping.csv            # ربط person_id بالـ label
 ├── PROJECT_DOCUMENTATION.md         # التوثيق الفني المفصل للمشروع
 ├── CHANGELOG_IMPROVEMENTS.md        # سجل التحسينات على النسخة الأصلية
 └── README.md                        # هذا الملف
 ```
 
-> **بيانات التدريب مش مرفوعة:** ملف `prepared_iris_data.zip` (حوالي 42 ميجا، 1400 صورة تدريب / 300 تحقق / 300 اختبار) مش موجود في الريبو. لو محتاج تعيد التدريب أو التقييم، حط الملف جنب المشروع بنفس الاسم وفك ضغطه زي ما هو موضح تحت.
+> **بيانات التدريب:** موجودة في فولدر `data/` جوه الريبو (2000 صورة JPG لـ100 هوية: 1400 تدريب / 300 تحقق / 300 اختبار، مع الـarrays و`label_mapping.csv`). المصدر: **Kaggle**.
 
 > **ملاحظة:** الملفات التالية يتم إنشاؤها تلقائياً عند أول تشغيل ولا تُرفق في الحزمة:
 > - `company.db` (قاعدة بيانات الموظفين المشفرة)
@@ -89,28 +93,29 @@ python main.py --model iris_model.pt --headless --serial /dev/ttyUSB0
 
 ## 🧠 التدريب والتقييم والتصدير
 
-### فك ضغط البيانات (عند الحاجة لإعادة التدريب أو التقييم)
+### البيانات
 
-الملف مش مرفوع في الريبو؛ نزّله في فولدر المشروع الأول، وبعدها:
+البيانات جاهزة في فولدر `data/` ومش محتاجة فك ضغط:
 
-```bash
-# Linux / macOS
-unzip prepared_iris_data.zip -d prepared_iris_data
-
-# Windows (PowerShell)
-Expand-Archive prepared_iris_data.zip -DestinationPath prepared_iris_data
+```text
+data/
+├── folders/train/   # 1400 صورة تدريب
+├── folders/val/     # 300 صورة تحقق
+├── folders/test/    # 300 صورة اختبار
+├── arrays/          # X_train.npy, X_val.npy, X_test.npy, y_train.npy, y_val.npy, y_test.npy
+└── label_mapping.csv
 ```
 
 ### التدريب (Train)
 
 ```bash
-python iris_access.py train --data prepared_iris_data/folders --epochs 30 --out iris_model.pt
+python iris_access.py train --data data/folders --epochs 30 --out iris_model.pt
 ```
 
 ### التقييم (Evaluate على Test Set)
 
 ```bash
-python iris_access.py eval --data prepared_iris_data/folders/test --model iris_model.pt
+python iris_access.py eval --data data/folders/test --model iris_model.pt
 ```
 
 ### التصدير للنشر (TorchScript / ONNX)
