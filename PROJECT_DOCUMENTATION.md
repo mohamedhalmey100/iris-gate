@@ -1,92 +1,90 @@
-# IRISGATE – نظام التحقق من الهوية عبر قزحية العين
+# IRISGATE – Iris Recognition Identity Verification System
 ## Smart Gate Iris Recognition Access Control System
 
 ---
 
-## 📋 نظرة عامة على المشروع
+## 📋 Project Overview
 
-**IRISGATE** هو نظام ذكاء اصطناعي متكامل للتحقق من هوية الأشخاص عن طريق **بصمة قزحية العين (Iris Recognition)** والتحكم في فتح وإغلاق البوابات الذكية. النظام مصمم للعمل على أجهزة **Raspberry Pi** مع كاميرا عادية ومتحكم **Arduino** لفتح الباب.
+**IRISGATE** is a complete AI system for verifying people's identity through **Iris Recognition** and controlling the opening and closing of smart gates. The system is designed to run on **Raspberry Pi** devices with a regular camera and an **Arduino** controller to open the door.
 
-### المميزات الرئيسية:
-- 🔍 التعرف على الهوية بدقة عبر قزحية العين
-- 🎥 بث مباشر من الكاميرا مع تحديد القزحية في الوقت الحقيقي
-- 🖥️ واجهة رسومية (GUI) كاملة للتحكم
-- ✅ نظام تسجيل حضور وانصراف (Check-In / Check-Out)
-- ➕ تسجيل موظفين جدد مع حماية بـ Admin PIN
-- 🔐 تخزين مشفر للبيانات البيومترية (Fernet encryption)
-- 🚪 تحكم في البوابة عبر Arduino (Serial Communication)
-- 📊 تقييم شامل للموديل مع كل المقاييس
+### Key Features:
+- 🔍 Accurate identity recognition via the iris
+- 🎥 Live camera feed with real-time iris localization
+- 🖥️ Full graphical interface (GUI) for control
+- ✅ Check-In / Check-Out attendance system
+- ➕ Registering new employees with Admin PIN protection
+- 🔐 Encrypted storage of biometric data (Fernet encryption)
+- 🚪 Gate control via Arduino (Serial Communication)
+- 📊 Full model evaluation with all metrics
 
 ---
 
-## 📁 هيكل الملفات
+## 📁 File Structure
 
 ```
 iris/
-├── camera.py              ← التحكم في الكاميرا
-├── eye_detect.py           ← اكتشاف العين وتحديد القزحية (MediaPipe + Haar)
-├── iris_segment.py         ← فحص جودة الصورة + المعالجة المسبقة
-├── iris_access.py          ← الموديل + التدريب + التقييم + نظام الأمان
-├── main.py                 ← حلقة التشغيل المباشر (Terminal/CLI)
-├── gui.py                  ← الواجهة الرسومية (Tkinter GUI)
-├── requirements.txt        ← المكتبات المطلوبة
-├── iris_model.pt           ← الموديل المدرب (Checkpoint)
-├── iris_model_scripted.pt  ← نسخة TorchScript للنشر
-├── company.db              ← قاعدة بيانات الموظفين المشفرة
-├── attendance.db           ← قاعدة بيانات الحضور والانصراف
-├── secret.key              ← مفتاح التشفير (Fernet)
-└── data/                   ← بيانات التدريب والتحقق والاختبار (مرفوعة في الريبو)
+├── camera.py              ← Camera control
+├── eye_detect.py           ← Eye detection and iris localization (MediaPipe + Haar)
+├── iris_segment.py         ← Image quality check + preprocessing
+├── iris_access.py          ← Model + training + evaluation + security system
+├── main.py                 ← Live run loop (Terminal/CLI)
+├── gui.py                  ← Graphical interface (Tkinter GUI)
+├── requirements.txt        ← Required libraries
+├── iris_model.pt           ← Trained model (Checkpoint)
+├── iris_model_scripted.pt  ← TorchScript version for deployment
+├── company.db              ← Encrypted employee database
+├── attendance.db           ← Check-in/check-out attendance database
+├── secret.key              ← Encryption key (Fernet)
+└── prepared_iris_data.zip  ← Training and test data
 ```
 
 ---
 
-## 📊 البيانات (Dataset)
+## 📊 Data (Dataset)
 
-### المصدر
-تم استخدام بيانات صور قزحية العين من مجموعة بيانات متخصصة تحتوي على صور عالية الجودة للقزحية. البيانات محضرة مسبقاً ومقسمة بشكل سليم لمنع تسريب البيانات (Data Leakage).
+### Source
+Iris image data was used from a specialized dataset containing high-quality iris images. The data is pre-prepared and properly split to prevent Data Leakage.
 
-الداتاسيت هو **CASIA-Iris-Thousand** من CASIA / Center for Biometrics and Security Research ([الموقع الرسمي](http://www.cbsr.ia.ac.cn/china/Iris%20Databases%20CH.asp))، ومتاح كذلك على [Kaggle](https://www.kaggle.com/datasets/sondosaabed/casia-iris-thousand). الداتاسيت الكامل فيه 20,000 صورة؛ المشروع هنا استخدم subset منه فيه 100 شخص بس (2000 صورة)، وهو الموجود في فولدر `data/`.
+### Split
+The data is divided into 3 separate sets:
 
-### التقسيم
-البيانات مقسمة إلى 3 مجموعات منفصلة:
-
-| المجموعة | عدد الصور | الغرض |
+| Set | Number of images | Purpose |
 |----------|-----------|-------|
-| **Train** | 1,400 صورة | تدريب الموديل |
-| **Validation** | 300 صورة | مراقبة الأداء أثناء التدريب |
-| **Test** | 300 صورة | التقييم النهائي (لا يُستخدم في التدريب أبداً) |
+| **Train** | 1,400 images | Model training |
+| **Validation** | 300 images | Monitoring performance during training |
+| **Test** | 300 images | Final evaluation (never used in training) |
 
-- **عدد الهويات:** 100 شخص (`P_000` إلى `P_099`)
-- **كل شخص:** ~14 صورة تدريب + 3 صور تحقق + 3 صور اختبار
-- **التقسيم:** بالصور وليس بالأشخاص — نفس الـ 100 شخص موجودين في كل المجموعات لكن بصور مختلفة
+- **Number of identities:** 100 people (`P_000` to `P_099`)
+- **Per person:** ~14 training images + 3 validation images + 3 test images
+- **Split:** by images, not by people — the same 100 people are in all sets but with different images
 
-### هيكل البيانات
+### Data structure
 ```
-data/
+prepared_iris_data/
 ├── folders/
-│   ├── train/          ← 100 مجلد (P_000..P_099) × ~14 صورة
-│   ├── val/            ← 100 مجلد × 3 صور
-│   └── test/           ← 100 مجلد × 3 صور
+│   ├── train/          ← 100 folders (P_000..P_099) × ~14 images
+│   ├── val/            ← 100 folders × 3 images
+│   └── test/           ← 100 folders × 3 images
 ├── arrays/
-│   ├── X_train.npy     ← مصفوفات NumPy للصور
-│   ├── y_train.npy     ← التصنيفات
+│   ├── X_train.npy     ← NumPy arrays of the images
+│   ├── y_train.npy     ← Labels
 │   ├── X_val.npy
 │   ├── y_val.npy
 │   ├── X_test.npy
 │   └── y_test.npy
-└── label_mapping.csv   ← خريطة ربط الهويات بالأرقام
+└── label_mapping.csv   ← Map linking identities to numbers
 ```
 
-### لماذا هذا التقسيم مهم؟
-في النسخة الأصلية كان الكود بيقرأ مجلد `folders` بالكامل فيلاقي `train/P_000`, `val/P_000`, `test/P_000` كـ **3 كلاسات مختلفة** (300 بدل 100)! ده كان بيعمل **Data Leakage** — الموديل بيشوف صور نفس الشخص في التدريب والاختبار. تم إصلاح ده بحيث التدريب يقرأ من `folders/train` فقط والتحقق من `folders/val` فقط.
+### Why is this split important?
+In the original version the code read the whole `folders` directory, so it found `train/P_000`, `val/P_000`, `test/P_000` as **3 different classes** (300 instead of 100)! This caused **Data Leakage** — the model saw images of the same person in training and testing. This was fixed so training reads only from `folders/train` and validation only from `folders/val`.
 
 ---
 
-## 🧠 الموديل (Model Architecture)
+## 🧠 Model (Model Architecture)
 
-### البنية: IrisNet
+### Architecture: IrisNet
 
-الموديل مبني على **MobileNetV3-Small** كـ backbone مع رأس مخصص لاستخراج بصمات القزحية:
+The model is built on **MobileNetV3-Small** as a backbone with a custom head for extracting iris fingerprints:
 
 ```
 Input Image (224×224×3)
@@ -94,12 +92,12 @@ Input Image (224×224×3)
         ▼
 ┌─────────────────────┐
 │   MobileNetV3-Small  │  ← Pretrained on ImageNet
-│   (Features)         │  ← Fine-tuned لصور القزحية
+│   (Features)         │  ← Fine-tuned on iris images
 └─────────────────────┘
         │
         ▼
 ┌─────────────────────┐
-│  AdaptiveAvgPool2d   │  ← تحويل أي حجم → 1×1
+│  AdaptiveAvgPool2d   │  ← converts any size → 1×1
 │       (1×1)          │
 └─────────────────────┘
         │
@@ -107,43 +105,43 @@ Input Image (224×224×3)
 ┌─────────────────────┐
 │   Embedding Head     │
 │  ├─ Flatten          │
-│  ├─ Dropout(0.2)     │  ← لمنع Overfitting
-│  ├─ Linear(576→128)  │  ← تقليل الأبعاد
+│  ├─ Dropout(0.2)     │  ← to prevent Overfitting
+│  ├─ Linear(576→128)  │  ← dimensionality reduction
 │  └─ BatchNorm1d(128) │
 └─────────────────────┘
         │
         ▼
 ┌─────────────────────┐
-│   L2 Normalize       │  ← تطبيع الـ embedding على وحدة الكرة
+│   L2 Normalize       │  ← normalizing the embedding onto the unit sphere
 └─────────────────────┘
         │
         ▼
-   128-d Embedding       ← بصمة القزحية الرقمية
+   128-d Embedding       ← digital iris fingerprint
 ```
 
-### ليه MobileNetV3-Small؟
-- **خفيف وسريع:** ~2.5 مليون باراميتر فقط — مناسب لـ Raspberry Pi
-- **متدرب مسبقاً:** بيستفيد من features الـ ImageNet لتعلم أفضل بداتا قليلة
-- **كفاءة عالية:** تصميم NAS-optimized مع Squeeze-and-Excitation blocks
-- **زمن استنتاج:** ~5ms على CPU عادي (أقل بكتير من ميزانية 1.5 ثانية)
+### Why MobileNetV3-Small?
+- **Light and fast:** only ~2.5 million parameters — suitable for Raspberry Pi
+- **Pretrained:** benefits from ImageNet features to learn better from little data
+- **High efficiency:** NAS-optimized design with Squeeze-and-Excitation blocks
+- **Inference time:** ~5ms on a normal CPU (far less than the 1.5 second budget)
 
-### دالة الخسارة: ArcFace
+### Loss function: ArcFace
 
-بدل Cross-Entropy العادية، تم استخدام **ArcFace Loss** لتدريب الموديل:
+Instead of plain Cross-Entropy, **ArcFace Loss** was used to train the model:
 
 $$L_{ArcFace} = -\log \frac{e^{s \cdot \cos(\theta_{y_i} + m)}}{e^{s \cdot \cos(\theta_{y_i} + m)} + \sum_{j \neq y_i} e^{s \cdot \cos \theta_j}}$$
 
-| المعامل | القيمة | الوظيفة |
+| Parameter | Value | Function |
 |---------|--------|---------|
-| `s` (scale) | 30.0 | تكبير الـ logits لتسريع التدريب |
-| `m` (margin) | 0.3 | هامش زاوي بين الكلاسات للفصل الأفضل |
-| `EMB_DIM` | 128 | بُعد بصمة القزحية |
+| `s` (scale) | 30.0 | Scales the logits to speed up training |
+| `m` (margin) | 0.3 | Angular margin between classes for better separation |
+| `EMB_DIM` | 128 | Iris fingerprint dimension |
 
-**ليه ArcFace؟** لأنها بتجبر الموديل يعمل embeddings متباعدة بين الأشخاص المختلفين ومتقاربة لنفس الشخص — وده بالظبط اللي محتاجينه في التحقق من الهوية.
+**Why ArcFace?** Because it forces the model to produce embeddings that are far apart for different people and close for the same person — and that is exactly what we need in identity verification.
 
-### معاملات التدريب
+### Training parameters
 
-| المعامل | القيمة |
+| Parameter | Value |
 |---------|--------|
 | Optimizer | AdamW (weight_decay=1e-4) |
 | Learning Rate | backbone: 1e-4, head: 1e-3 |
@@ -154,41 +152,41 @@ $$L_{ArcFace} = -\log \frac{e^{s \cdot \cos(\theta_{y_i} + m)}}{e^{s \cdot \cos(
 
 ---
 
-## 🔄 خط أنابيب المعالجة (Processing Pipeline)
+## 🔄 Processing Pipeline
 
-### 1. التقاط الصورة (`camera.py`)
+### 1. Image capture (`camera.py`)
 
 ```python
 class Camera:
     def __init__(self, cam_id=0, width=1280, height=720)
-    def warm_up(self, n=10)    # تجاهل أول 10 فريمات (auto-exposure)
-    def get_frame(self)         # قراءة فريم من الكاميرا
-    def release(self)           # تحرير الكاميرا
+    def warm_up(self, n=10)    # ignore the first 10 frames (auto-exposure)
+    def get_frame(self)         # read a frame from the camera
+    def release(self)           # release the camera
 ```
 
-### 2. اكتشاف العين (`eye_detect.py`)
+### 2. Eye detection (`eye_detect.py`)
 
-بيستخدم **طريقتين** حسب المتاح:
+It uses **two methods** depending on what is available:
 
-**الطريقة الأساسية — MediaPipe FaceMesh:**
-- بيستخدم 468+ landmark للوجه
-- Landmark رقم **468** = مركز القزحية اليمنى
-- بيعمل crop 120×120 بكسل حوالين المركز
+**Primary method — MediaPipe FaceMesh:**
+- Uses 468+ face landmarks
+- Landmark number **468** = center of the right iris
+- Crops 120×120 pixels around the center
 
-**الطريقة البديلة — Haar Cascades:**
-- لو MediaPipe مش متاح (مثلاً على Raspberry Pi قديم)
-- بيستخدم `haarcascade_frontalface_default` + `haarcascade_eye`
-- أقل دقة لكنه أخف
+**Alternative method — Haar Cascades:**
+- If MediaPipe is not available (for example on an old Raspberry Pi)
+- Uses `haarcascade_frontalface_default` + `haarcascade_eye`
+- Less accurate but lighter
 
-**تحديد القزحية على الشاشة:**
-بعد قص العين، بيستخدم **HoughCircles** لاكتشاف حدود القزحية الفعلية ويرسمها:
-- دايرة سيان حوالين حدود القزحية
-- نقطة حمراء في مركز البؤبؤ
-- كلمة "IRIS" فوق الدايرة
+**Iris localization on screen:**
+After cropping the eye, it uses **HoughCircles** to detect the actual iris boundaries and draws them:
+- A cyan circle around the iris boundaries
+- A red dot at the pupil center
+- The word "IRIS" above the circle
 
-**إصلاح مهم:** في النسخة الأصلية، `cv2.circle()` كان بيرسم على الـ `frame` **قبل** قص `eye_crop`. لأن NumPy slicing بيرجع view (مش copy)، الدوائر كانت بتلوث صورة القزحية قبل ما تدخل الموديل! تم إصلاح ده بـ `.copy()` قبل أي رسم.
+**Important fix:** in the original version, `cv2.circle()` drew on the `frame` **before** cropping `eye_crop`. Because NumPy slicing returns a view (not a copy), the circles polluted the iris image before it entered the model! This was fixed with `.copy()` before any drawing.
 
-### 3. فحص الجودة (`iris_segment.py`)
+### 3. Quality check (`iris_segment.py`)
 
 ```python
 class IrisSegment:
@@ -196,23 +194,23 @@ class IrisSegment:
     def process(self, eye_crop)        → 224×224 grayscale uint8
 ```
 
-**فحص الجودة بيتحقق من:**
+**The quality check verifies:**
 
-| الفحص | المعيار | الهدف |
+| Check | Criterion | Goal |
 |-------|---------|-------|
-| **Blur Score** | Laplacian variance ≥ 30 | رفض الصور المهزوزة |
-| **Brightness** | 40 ≤ mean ≤ 220 | رفض الصور المظلمة أو المبيضة |
+| **Blur Score** | Laplacian variance ≥ 30 | Reject blurred images |
+| **Brightness** | 40 ≤ mean ≤ 220 | Reject dark or washed-out images |
 
-**المعالجة المسبقة:**
-1. تحويل لـ Grayscale
-2. Gaussian Blur (5×5) — تنعيم
-3. CLAHE (Contrast Limited Adaptive Histogram Equalization) — تحسين التباين المحلي
-4. Resize إلى 224×224
+**Preprocessing:**
+1. Convert to Grayscale
+2. Gaussian Blur (5×5) — smoothing
+3. CLAHE (Contrast Limited Adaptive Histogram Equalization) — improving local contrast
+4. Resize to 224×224
 
-### 4. استخراج القزحية وتحويلها لـ Tensor (`iris_access.py`)
+### 4. Extracting the iris and converting it to a Tensor (`iris_access.py`)
 
 ```
-صورة خام → segment_iris() → 224×224 grayscale
+raw image → segment_iris() → 224×224 grayscale
                                     ↓
                             gray_to_tensor()
                                     ↓
@@ -221,22 +219,22 @@ class IrisSegment:
                      Tensor [3, 224, 224] → IrisNet → 128-d embedding
 ```
 
-**تطبيع ImageNet:**
+**ImageNet normalization:**
 ```python
 MEAN = [0.485, 0.456, 0.406]
 STD  = [0.229, 0.224, 0.225]
 ```
 
-**`segment_iris()` بتعمل:**
-1. تحويل لـ Grayscale
+**`segment_iris()` does:**
+1. Convert to Grayscale
 2. Gaussian Blur (7×7)
-3. HoughCircles لاكتشاف دايرة القزحية
-4. قص حسب الدايرة المكتشفة
-5. Resize إلى 224×224
-6. CLAHE للتباين
-7. لو ما لقاش دايرة → fallback: قص من المنتصف
+3. HoughCircles to detect the iris circle
+4. Crop according to the detected circle
+5. Resize to 224×224
+6. CLAHE for contrast
+7. If no circle was found → fallback: crop from the center
 
-### 5. المقارنة والتحقق
+### 5. Comparison and verification
 
 ```
 Embedding (128-d) × Stored Embeddings → Cosine Similarity → Score ≥ Threshold?
@@ -244,47 +242,47 @@ Embedding (128-d) × Stored Embeddings → Cosine Similarity → Score ≥ Thres
                                                             ✔ Granted / ✘ Denied
 ```
 
-- **Cosine Similarity** بين الـ embedding الحالي وكل الـ embeddings المخزنة
-- لو أعلى score ≥ **Threshold** → الشخص معروف
-- الـ Threshold بيتحدد تلقائياً أثناء التدريب عند نقطة `FAR ≤ 0.1%`
+- **Cosine Similarity** between the current embedding and all stored embeddings
+- If the highest score ≥ **Threshold** → the person is known
+- The Threshold is set automatically during training at the point `FAR ≤ 0.1%`
 
 ---
 
-## 🔐 نظام الأمان
+## 🔐 Security System
 
-### التخزين المشفر (SecureStore)
+### Encrypted storage (SecureStore)
 
 ```
-بيانات الموظف (JSON) → Fernet Encrypt → SQLite BLOB
+Employee data (JSON) → Fernet Encrypt → SQLite BLOB
                                              ↓
                                         company.db
 ```
 
-- **Fernet Encryption:** تشفير symmetric باستخدام AES-128-CBC + HMAC
-- **مفتاح التشفير:** يتولد تلقائياً ويتخزن في `secret.key` (أو من env variable `IRIS_KEY`)
-- **كل موظف:** بياناته الشخصية + الـ embeddings مشفرة كـ BLOB واحد
+- **Fernet Encryption:** symmetric encryption using AES-128-CBC + HMAC
+- **Encryption key:** generated automatically and stored in `secret.key` (or from the `IRIS_KEY` env variable)
+- **Each employee:** their personal data + the embeddings are encrypted as a single BLOB
 
-### قاعدة بيانات الموظفين (`company.db`)
+### Employee database (`company.db`)
 
 ```sql
--- جدول الموظفين
+-- Employees table
 CREATE TABLE employees (
     emp_id TEXT PRIMARY KEY,
-    blob   BLOB NOT NULL        -- بيانات مشفرة بـ Fernet
+    blob   BLOB NOT NULL        -- data encrypted with Fernet
 );
 
--- سجل الوصول
+-- Access log
 CREATE TABLE access_log (
     id      INTEGER PRIMARY KEY AUTOINCREMENT,
     ts      REAL,               -- Unix timestamp
     emp_id  TEXT,
     score   REAL,               -- Cosine similarity
-    granted INTEGER,            -- 1=مسموح, 0=مرفوض
+    granted INTEGER,            -- 1=allowed, 0=denied
     reason  TEXT
 );
 ```
 
-### قاعدة بيانات الحضور (`attendance.db`)
+### Attendance database (`attendance.db`)
 
 ```sql
 CREATE TABLE attendance (
@@ -292,79 +290,80 @@ CREATE TABLE attendance (
     emp_id    TEXT NOT NULL,
     emp_name  TEXT,
     check_in  TEXT NOT NULL,     -- "2024-01-15 09:30:00"
-    check_out TEXT,              -- NULL لو لسه ما خرجش
-    status    TEXT DEFAULT 'IN'  -- 'IN' أو 'OUT'
+    check_out TEXT,              -- NULL if they haven't checked out yet
+    status    TEXT DEFAULT 'IN'  -- 'IN' or 'OUT'
 );
 ```
 
-### حماية التسجيل (Admin PIN)
+### Registration protection (Admin PIN)
 
-- تسجيل موظف جديد يتطلب **IRIS_ADMIN_PIN** (متغير بيئة)
-- المقارنة تتم بـ `hmac.compare_digest()` لمنع timing attacks
-- لو مفيش PIN متعرف → أي محاولة تسجيل بترفض
+- Registering a new employee requires **IRIS_ADMIN_PIN** (environment variable)
+- The comparison is done with `hmac.compare_digest()` to prevent timing attacks
+- If no PIN is set → any registration attempt is rejected
 
-### نظام القفل المؤقت (Brute-force Protection)
+### Temporary lock system (Brute-force Protection)
 
-| المعامل | القيمة |
+| Parameter | Value |
 |---------|--------|
-| الحد الأقصى للمحاولات الفاشلة | 5 |
-| نافذة المراقبة | 60 ثانية |
-| مدة القفل | 120 ثانية |
+| Maximum failed attempts | 5 |
+| Monitoring window | 60 seconds |
+| Lock duration | 120 seconds |
 
-بعد 5 محاولات فاشلة خلال دقيقة واحدة → النظام بيتقفل لمدة دقيقتين.
+After 5 failed attempts within one minute → the system locks for two minutes.
 
 ---
 
-## 🖥️ الواجهة الرسومية (GUI)
+## 🖥️ Graphical Interface (GUI)
 
-### التصميم (`gui.py`)
+### Design (`gui.py`)
 
-الواجهة مبنية بـ **Tkinter** (مكتبة بايثون المدمجة) وبتتكون من:
+The interface is built with **Tkinter** (Python's built-in library) and consists of:
 
 ```
 ┌────────────────────────────────────────────────────────────┐
 │  🔐  IRISGATE                              2024-01-15 09:30 │
 ├──────────────────────────────┬─────────────────────────────┤
-│                              │  [ 🔍 Verify  (فحص)      ] │
-│                              │  [ ✅ Check-In (دخول)     ] │
-│       Live Camera Feed       │  [ 🚪 Check-Out (خروج)    ] │
-│    (640×480 with iris        │  [ ➕ Register (إضافة)     ] │
-│     detection overlay)       │                             │
-│                              │  ┌─ Identified Person ─────┐│
-│                              │  │ ID:    EMP001           ││
-│                              │  │ Name:  أحمد محمد        ││
-│                              │  │ Job:   مهندس            ││
-│                              │  │ Score: 0.892            ││
-│                              │  └─────────────────────────┘│
+│                              │  [ 🔍 Verify ]               │
+│                              │  [ ✅ Check-In ]             │
+│      Live Camera Feed        │  [ 🚪 Check-Out ]            │
+│   (640×480 with iris         │  [ ➕ Register ]             │
+│    detection overlay)        │                             │
+│                              │  ┌─ Identified Person ────┐ │
+│                              │  │ ID:    EMP001          │ │
+│                              │  │ Name:  Ahmed Mohamed   │ │
+│                              │  │ Job:   Engineer        │ │
+│                              │  │ Score: 0.892           │ │
+│                              │  └────────────────────────┘ │
 ├──────────────────────────────┤                             │
-│ Ready – waiting for iris…    │  ┌─ Today's Attendance ────┐│
-│                              │  │ ID  Name  In   Out  St  ││
-└──────────────────────────────┘  │ 001 أحمد  09:30  —  IN  ││
-                                  │ 002 سارة  08:45 17:00 OUT││
-                                  └─────────────────────────┘│
-                                  [ 🔄 Refresh Log ]         │
-                                  └─────────────────────────┘
+│ Ready – waiting for iris…    │  ┌─ Today's Attendance ───┐ │
+│                              │ │ID  Name  In    Out   St │ │
+└──────────────────────────────┘ │001 Ahmed 09:30 —     IN │ │
+                                 │002 Sara  08:45 17:00 OUT│ │
+                                 └────────────────────────┘  │
+                                 [ 🔄 Refresh Log ]           │
+                                                             │
+                                 ────────────────────────────┘
 ```
 
-### الأزرار والوظائف:
+### Buttons and functions:
 
-| الزر | الوظيفة |
+| Button | Function |
 |------|---------|
-| **🔍 Verify** | يلتقط 4 فريمات → يتعرف على الشخص → يعرض بياناته ونسبة التطابق |
-| **✅ Check-In** | يتعرف على الشخص → يسجل دخوله في قاعدة بيانات الحضور |
-| **🚪 Check-Out** | يتعرف على الشخص → يسجل خروجه (يحدّث السجل) |
-| **➕ Register** | يفتح نافذة لإدخال بيانات الموظف → يلتقط صور القزحية → يسجله |
+| **🔍 Verify** | Captures 4 frames → recognizes the person → displays their details and match score |
+| **✅ Check-In** | Recognizes the person → records their check-in in the attendance database |
+| **🚪 Check-Out** | Recognizes the person → records their check-out (updates the record) |
+| **➕ Register** | Opens a window to enter employee data → captures iris images → registers them |
 
-### آلية التقاط الفريمات:
-1. المستخدم يضغط زر
-2. الكاميرا بتلتقط **4 فريمات** بفاصل 300ms
-3. كل فريم لازم يعدي **فحص الجودة** (blur + brightness)
-4. الفريمات بتتبعت للموديل في **Background Thread** (عشان الواجهة ما تتعلقش)
-5. النتيجة بتظهر في الـ Status Bar وبانل بيانات الشخص
+### Frame capture mechanism:
+1. The user presses a button
+2. The camera captures **4 frames** 300ms apart
+3. Each frame must pass the **quality check** (blur + brightness)
+4. The frames are sent to the model in a **Background Thread** (so the interface doesn't hang)
+5. The result appears in the Status Bar and the person data panel
 
 ---
 
-## 🚪 التحكم في البوابة (Hardware Integration)
+## 🚪 Gate Control (Hardware Integration)
 
 ### Arduino Serial Communication
 
@@ -372,11 +371,11 @@ CREATE TABLE attendance (
 make_door_callback(serial_port="COM3", baud=9600, open_cmd=b"OPEN\n")
 ```
 
-- لما شخص مصرح يتعرف عليه → بيتبعت أمر `OPEN\n` عبر **Serial** للأردوينو
-- الأردوينو بيستقبل الأمر ويفتح القفل الكهربائي (Solenoid/Relay)
-- لو مفيش أردوينو متصل → بيطبع الأمر في الطرفية (Fallback)
+- When an authorized person is recognized → the command `OPEN\n` is sent over **Serial** to the Arduino
+- The Arduino receives the command and opens the electric lock (Solenoid/Relay)
+- If no Arduino is connected → the command is printed in the terminal (Fallback)
 
-### Arduino Code المطلوب (مثال):
+### Required Arduino Code (example):
 ```cpp
 void setup() {
     Serial.begin(9600);
@@ -388,7 +387,7 @@ void loop() {
         String cmd = Serial.readStringUntil('\n');
         if (cmd == "OPEN") {
             digitalWrite(RELAY_PIN, HIGH);
-            delay(3000);  // الباب مفتوح 3 ثواني
+            delay(3000);  // the door stays open for 3 seconds
             digitalWrite(RELAY_PIN, LOW);
         }
     }
@@ -397,11 +396,11 @@ void loop() {
 
 ---
 
-## 📈 نتائج التقييم
+## 📈 Evaluation Results
 
-### مقاييس الأداء على مجموعة الاختبار (300 صورة، 100 هوية)
+### Performance metrics on the test set (300 images, 100 identities)
 
-| المقياس | القيمة |
+| Metric | Value |
 |---------|--------|
 | **Accuracy** | 76.00% |
 | **Macro Precision** | 84.35% |
@@ -413,14 +412,14 @@ void loop() {
 | **Latency (Mean)** | 5.33 ms |
 | **Latency (P95)** | 6.28 ms |
 
-### تفسير النتائج:
-- **EER 7.68%**: يعني عند نقطة التوازن، معدل القبول الخاطئ = معدل الرفض الخاطئ = 7.68%
-- **FAR < 0.1%**: عند الـ Threshold المستخدم، احتمال قبول شخص غلط أقل من 0.1%
-- **Latency ~5ms**: الموديل سريع جداً — بقية الوقت بيتصرف في معالجة الصورة واكتشاف العين
+### Interpretation of the results:
+- **EER 7.68%**: means that at the equal error point, the false acceptance rate = the false rejection rate = 7.68%
+- **FAR < 0.1%**: at the Threshold used, the probability of accepting a wrong person is less than 0.1%
+- **Latency ~5ms**: the model is very fast — the rest of the time is spent on image processing and eye detection
 
 ---
 
-## 📦 تصدير الموديل للنشر
+## 📦 Exporting the Model for Deployment
 
 ### TorchScript
 ```bash
@@ -428,13 +427,13 @@ python iris_access.py export --model iris_model.pt
 # → iris_model_scripted.pt (~4.2 MB)
 ```
 
-### ONNX (اختياري)
+### ONNX (optional)
 ```bash
 python iris_access.py export --model iris_model.pt --onnx
 # → iris_model.onnx
 ```
 
-### ميزانية الوقت (Latency Budget)
+### Time budget (Latency Budget)
 
 ```
 ┌─────────────────────────┐
@@ -447,57 +446,59 @@ python iris_access.py export --model iris_model.pt --onnx
 │  Model inference: ~5ms  │
 │  Scoring:         ~1ms  │
 │  ─────────────────────  │
-│  Total:         ~100ms  │  ✔ أقل بكتير من 1.5 ثانية
+│  Total:         ~100ms  │  ✔ far less than 1.5 seconds
 └─────────────────────────┘
 ```
 
 ---
 
-## 🚀 طريقة التشغيل
+## 🚀 How to Run
 
-### 1. تثبيت المتطلبات
+### 1. Installing the requirements
 ```bash
 pip install -r requirements.txt
 ```
 
-المكتبات المطلوبة:
-| المكتبة | الغرض |
+Required libraries:
+| Library | Purpose |
 |---------|-------|
-| `opencv-python` | معالجة الصور والكاميرا |
-| `mediapipe` | اكتشاف landmarks الوجه والعين |
-| `numpy` | عمليات المصفوفات |
-| `pillow` | تحويل الصور لعرضها في tkinter |
-| `torch` | PyTorch — تشغيل الموديل |
+| `opencv-python` | Image processing and camera |
+| `mediapipe` | Face and eye landmark detection |
+| `numpy` | Matrix operations |
+| `pillow` | Converting images for display in tkinter |
+| `torch` | PyTorch — running the model |
 | `torchvision` | MobileNetV3 pretrained weights |
-| `cryptography` | تشفير Fernet |
-| `pyserial` | اتصال Serial مع Arduino |
+| `cryptography` | Fernet encryption |
+| `pyserial` | Serial connection with Arduino |
 
-### 2. تجهيز البيانات
-
-البيانات جاهزة في فولدر `data/` جوه الريبو ومش محتاجة فك ضغط.
-
-### 3. التدريب
+### 2. Preparing the data
 ```bash
-python iris_access.py train --data data/folders --epochs 30 --out iris_model.pt
+# unzip the data
+unzip prepared_iris_data.zip -d prepared_iris_data
 ```
 
-### 4. التقييم
+### 3. Training
 ```bash
-python iris_access.py eval --data data/folders/test --model iris_model.pt
+python iris_access.py train --data prepared_iris_data/folders --epochs 30 --out iris_model.pt
 ```
 
-### 5. تصدير للنشر
+### 4. Evaluation
+```bash
+python iris_access.py eval --data prepared_iris_data/folders/test --model iris_model.pt
+```
+
+### 5. Export for deployment
 ```bash
 python iris_access.py export --model iris_model.pt --onnx
 ```
 
-### 6. تشغيل الواجهة الرسومية
+### 6. Running the graphical interface
 ```bash
 set IRIS_ADMIN_PIN=12345
 python gui.py --model iris_model.pt
 ```
 
-### 7. تشغيل بدون واجهة (Headless / SSH)
+### 7. Running without an interface (Headless / SSH)
 ```bash
 export IRIS_ADMIN_PIN=12345
 python main.py --model iris_model.pt --headless --serial /dev/ttyUSB0
@@ -505,46 +506,46 @@ python main.py --model iris_model.pt --headless --serial /dev/ttyUSB0
 
 ---
 
-## 🔧 المكتبات والتقنيات المستخدمة
+## 🔧 Libraries and Technologies Used
 
-| التقنية | الاستخدام |
+| Technology | Use |
 |---------|-----------|
-| **Python 3.8+** | لغة البرمجة الأساسية |
-| **PyTorch** | إطار التعلم العميق — تدريب واستنتاج |
-| **MobileNetV3-Small** | Backbone — استخراج الميزات (Pretrained on ImageNet) |
-| **ArcFace Loss** | دالة خسارة متخصصة لتعلم embeddings متميزة |
-| **OpenCV** | معالجة الصور، HoughCircles، الكاميرا |
-| **MediaPipe** | اكتشاف landmarks الوجه والعين بدقة عالية |
-| **Haar Cascades** | Fallback لاكتشاف الوجه والعين بدون MediaPipe |
-| **Tkinter** | الواجهة الرسومية (مدمجة مع Python) |
-| **SQLite** | قواعد البيانات المحلية (employees + attendance) |
-| **Fernet (cryptography)** | تشفير البيانات البيومترية |
-| **TorchScript / ONNX** | تصدير الموديل للنشر على أجهزة محدودة |
-| **PySerial** | اتصال Serial مع Arduino للتحكم في البوابة |
+| **Python 3.8+** | Core programming language |
+| **PyTorch** | Deep learning framework — training and inference |
+| **MobileNetV3-Small** | Backbone — feature extraction (Pretrained on ImageNet) |
+| **ArcFace Loss** | A loss function specialized for learning distinctive embeddings |
+| **OpenCV** | Image processing, HoughCircles, camera |
+| **MediaPipe** | High-accuracy face and eye landmark detection |
+| **Haar Cascades** | Fallback for face and eye detection without MediaPipe |
+| **Tkinter** | Graphical interface (built into Python) |
+| **SQLite** | Local databases (employees + attendance) |
+| **Fernet (cryptography)** | Biometric data encryption |
+| **TorchScript / ONNX** | Exporting the model for deployment on limited devices |
+| **PySerial** | Serial connection with Arduino for gate control |
 
 ---
 
-## 🏗️ المشاكل اللي تم حلها
+## 🏗️ Problems That Were Solved
 
-### 1. Data Leakage (تسريب البيانات) — `iris_access.py`
-**المشكلة:** `discover()` كان بيمشي على `folders` بالكامل فيلاقي `train/P_000`, `val/P_000`, `test/P_000` كـ 300 كلاس.
-**الحل:** التدريب يقرأ من `folders/train` فقط والتحقق من `folders/val` فقط.
+### 1. Data Leakage — `iris_access.py`
+**Problem:** `discover()` walked the entire `folders` and found `train/P_000`, `val/P_000`, `test/P_000` as 300 classes.
+**Solution:** training reads only from `folders/train` and validation only from `folders/val`.
 
-### 2. تلوث صورة القزحية — `eye_detect.py`
-**المشكلة:** `cv2.circle()` كان بيرسم على `frame` قبل القص → الدوائر بتدخل الموديل.
-**الحل:** `eye_crop = frame[...].copy()` قبل أي رسم.
+### 2. Iris image contamination — `eye_detect.py`
+**Problem:** `cv2.circle()` drew on `frame` before cropping → the circles entered the model.
+**Solution:** `eye_crop = frame[...].copy()` before any drawing.
 
-### 3. تعارض أبعاد الصورة — `iris_segment.py`
-**المشكلة:** المخرج كان `(256, 64)` بينما IrisNet يتوقع `(224, 224)`.
-**الحل:** توحيد المقاس على 224×224 مع نفس CLAHE.
+### 3. Image dimension mismatch — `iris_segment.py`
+**Problem:** the output was `(256, 64)` while IrisNet expects `(224, 224)`.
+**Solution:** unifying the size to 224×224 with the same CLAHE.
 
-### 4. تأخير غير ضروري — `main.py`
-**المشكلة:** `time.sleep(0.25)` بين كل فريم.
-**الحل:** إزالته — السرعة الآن محكومة بالكاميرا والموديل فقط.
+### 4. Unnecessary delay — `main.py`
+**Problem:** `time.sleep(0.25)` between each frame.
+**Solution:** removed it — the speed is now governed only by the camera and the model.
 
-### 5. عدم دعم التشغيل بدون شاشة
-**المشكلة:** `cv2.imshow()` بيفشل على RPi بدون شاشة.
-**الحل:** فلاج `--headless` يوقف كل استدعاءات العرض.
+### 5. No support for headless operation
+**Problem:** `cv2.imshow()` fails on an RPi without a screen.
+**Solution:** a `--headless` flag that stops all display calls.
 
 ---
 
