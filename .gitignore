@@ -1,22 +1,20 @@
+# Local secrets and generated files
+secret.key
+*.key
+*.log
+
+# Dataset (download separately — see README)
+prepared_iris_data.zip
+data/
+enrollment/
+*.npy.bak
+
 # Python
 __pycache__/
-*.py[cod]
-*.egg-info/
+*.pyc
 .venv/
 venv/
 
-# Runtime data and secrets (generated on first run)
-company.db
-attendance.db
-secret.key
-*.db-journal
-
-# Training data (not distributed with the repository)
-prepared_iris_data/
-prepared_iris_data.zip
-
-# OS / editors
+# OS
 .DS_Store
 Thumbs.db
-.idea/
-.vscode/
