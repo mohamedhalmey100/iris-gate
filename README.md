@@ -22,7 +22,7 @@ IRISGATE/
 ├── iris_model_scripted.pt           # TorchScript version ready for deployment
 ├── iris_model_eval_report.json      # Evaluation report on the test set
 ├── iris_model_confusion_matrix.npy  # Confusion matrix (100×100)
-├── prepared_iris_data.zip           # Training, validation and test data (1400/300/300)
+├── prepared_iris_data.zip           # NOT included - download separately (see Dataset section)
 ├── PROJECT_DOCUMENTATION.md         # Detailed technical documentation for the project
 └── README.md                        # This file
 ```
