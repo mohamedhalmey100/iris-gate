@@ -112,9 +112,11 @@ class AttendanceDB:
 # =====================================================================
 
 CAMERA_W, CAMERA_H = 640, 480          # display resolution
+CAPTURE_W, CAPTURE_H = 1280, 720        # capture resolution for sharper iris crops
 FRAME_COLLECT_COUNT = 4                 # frames to collect per verify
 FRAME_COLLECT_GAP = 0.3                 # seconds between frame captures
 STATUS_DURATION = 5                     # seconds to show result messages
+REGISTER_MIN_CLARITY = 50               # min iris clarity % required during registration
 
 
 class IrisGateGUI:
@@ -132,9 +134,14 @@ class IrisGateGUI:
         self.eye_det = EyeDetector()
         self.iris_seg = IrisSegment()
 
-        # ---- Camera (opened in background) ----
-        self.cam = Camera(cam_id=cam_id, width=CAMERA_W, height=CAMERA_H)
-        self.cam.warm_up(5)
+        # ---- Camera (opened in background at HD for sharper iris crops) ----
+        self.cam_id = cam_id
+        self.cam = None
+        try:
+            self.cam = Camera(cam_id=cam_id, width=CAPTURE_W, height=CAPTURE_H)
+            self.cam.warm_up(5)
+        except Exception as e:
+            log.warning("Initial camera '%s' failed to open: %s", cam_id, e)
 
         # ---- State ----
         self._collecting = False
@@ -195,6 +202,19 @@ class IrisGateGUI:
                                    anchor="center", height=2)
         self.status_bar.pack(fill="x", pady=(6, 0))
 
+        # Camera source switcher (0/1/2 or phone IP Webcam URL)
+        cam_bar = tk.Frame(left, bg="#16213e")
+        cam_bar.pack(fill="x", pady=(6, 0))
+        tk.Label(cam_bar, text="📷 Camera (ID or Phone URL):",
+                 font=("Segoe UI", 9), bg="#16213e", fg="#ccc").pack(side="left", padx=6, pady=4)
+        self.cam_entry = tk.Entry(cam_bar, font=("Consolas", 10), bg="#0f3460",
+                                  fg="#fff", insertbackground="#fff")
+        self.cam_entry.insert(0, str(self.cam_id))
+        self.cam_entry.pack(side="left", fill="x", expand=True, padx=4, pady=4)
+        tk.Button(cam_bar, text="Connect", font=("Segoe UI", 9, "bold"),
+                  bg="#00897b", fg="#fff", cursor="hand2",
+                  command=self._on_switch_camera).pack(side="right", padx=6, pady=4)
+
         # -- Right: controls --
         right = tk.Frame(body, bg="#1a1a2e", width=340)
         right.pack(side="right", fill="y")
@@ -234,12 +254,22 @@ class IrisGateGUI:
             command=self._on_register)
         self.btn_register.pack(fill="x", padx=8, pady=(4, 4))
 
+        util_row = tk.Frame(btn_frame, bg="#1a1a2e")
+        util_row.pack(fill="x", padx=8, pady=(2, 8))
+
         self.btn_unlock = tk.Button(
-            btn_frame, text="🔓  Unlock  (فك القفل)", font=("Segoe UI", 11, "bold"),
+            util_row, text="🔓 Unlock", font=("Segoe UI", 10, "bold"),
             bg="#37474f", fg="#fff", activebackground="#546e7a",
-            activeforeground="#fff", cursor="hand2", height=1,
+            activeforeground="#fff", cursor="hand2",
             command=self._on_unlock)
-        self.btn_unlock.pack(fill="x", padx=8, pady=(2, 8))
+        self.btn_unlock.pack(side="left", fill="x", expand=True, padx=(0, 3))
+
+        self.btn_reset = tk.Button(
+            util_row, text="🗑 Clear DB", font=("Segoe UI", 10, "bold"),
+            bg="#8b1e3f", fg="#fff", activebackground="#b71c1c",
+            activeforeground="#fff", cursor="hand2",
+            command=self._on_clear_db)
+        self.btn_reset.pack(side="right", fill="x", expand=True, padx=(3, 0))
 
         # Identified person info
         info_frame = tk.LabelFrame(right, text=" Identified Person ",
@@ -297,33 +327,53 @@ class IrisGateGUI:
     # =================================================================
 
     def _tick(self):
-        frame = self.cam.get_frame()
+        frame = self.cam.get_frame() if self.cam is not None else None
         if frame is not None:
             # Eye detection overlay
             eye_crop, display, eye_status = self.eye_det.get_eye(frame, annotate=True)
 
-            # Quality indicator on the display frame
+            # Quality & clarity percentage indicator on the display frame
+            clarity_pct = 0
+            ok_q = False
             if eye_crop is not None:
-                ok, quality_msg = self.iris_seg.check_quality(eye_crop)
-                color = (0, 255, 0) if ok else (0, 165, 255)
-                cv2.putText(display, quality_msg, (10, display.shape[0] - 15),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.55, color, 1)
+                clarity_pct, ok_q, quality_msg = self.iris_seg.clarity_score(eye_crop)
+                if clarity_pct >= 70 and ok_q:
+                    color = (0, 255, 0)
+                elif clarity_pct >= REGISTER_MIN_CLARITY and ok_q:
+                    color = (0, 255, 255)
+                else:
+                    color = (0, 140, 255)
+
+                # Draw clarity bar + percentage text
+                bar_x, bar_y, bar_w, bar_h = 10, display.shape[0] - 42, 180, 12
+                cv2.rectangle(display, (bar_x, bar_y), (bar_x + bar_w, bar_y + bar_h), (60, 60, 60), -1)
+                fill_w = int(bar_w * clarity_pct / 100)
+                cv2.rectangle(display, (bar_x, bar_y), (bar_x + fill_w, bar_y + bar_h), color, -1)
+                cv2.rectangle(display, (bar_x, bar_y), (bar_x + bar_w, bar_y + bar_h), (200, 200, 200), 1)
+                cv2.putText(display, f"Iris Clarity: {clarity_pct}% ({quality_msg})",
+                            (10, display.shape[0] - 12),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.52, color, 1)
             else:
                 cv2.putText(display, eye_status, (10, display.shape[0] - 15),
                             cv2.FONT_HERSHEY_SIMPLEX, 0.55, (100, 100, 255), 1)
 
-            # If we're collecting frames for a verification/checkin/checkout
+            # If we're collecting frames for verify/checkin/checkout/register
             if self._collecting and eye_crop is not None:
-                ok_q, _ = self.iris_seg.check_quality(eye_crop)
+                min_req = REGISTER_MIN_CLARITY if self._collect_mode == "register" else 0
                 now = time.time()
-                if ok_q and (now - self._last_capture_t >= FRAME_COLLECT_GAP):
-                    self._collected_frames.append(frame.copy())
+                if ok_q and clarity_pct >= min_req and (now - self._last_capture_t >= FRAME_COLLECT_GAP):
+                    self._collected_frames.append(eye_crop.copy())
                     self._last_capture_t = now
 
                 n = len(self._collected_frames)
-                progress = f"Capturing… {n}/{FRAME_COLLECT_COUNT}"
+                if self._collect_mode == "register" and (not ok_q or clarity_pct < min_req):
+                    progress = f"Register {n}/{FRAME_COLLECT_COUNT} - Clarity {clarity_pct}% (need {min_req}%+)"
+                    p_color = (0, 140, 255)
+                else:
+                    progress = f"Capturing... {n}/{FRAME_COLLECT_COUNT} (Clarity: {clarity_pct}%)"
+                    p_color = (0, 255, 255)
                 cv2.putText(display, progress, (10, 30),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 255), 2)
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.7, p_color, 2)
 
                 if n >= FRAME_COLLECT_COUNT:
                     self._collecting = False
@@ -345,6 +395,11 @@ class IrisGateGUI:
         now = time.time()
         if now < self._status_until:
             self.status_bar.config(text=self._status_text, fg=self._status_color)
+        elif self.cam is None:
+            self.status_bar.config(
+                text="⚠ No camera connected – enter ID or Phone URL below & click Connect",
+                fg="#ff9800",
+            )
         else:
             default = "🔵 Collecting…" if self._collecting else "Ready – waiting for iris…"
             self.status_bar.config(text=default, fg="#fff")
@@ -363,6 +418,11 @@ class IrisGateGUI:
 
     def _start_collecting(self, mode: str):
         """Begin frame collection for the given mode."""
+        if self.cam is None:
+            messagebox.showwarning("No Camera",
+                                   "Connect a webcam or phone camera first.",
+                                   parent=self.root)
+            return
         self._collecting = True
         self._collect_mode = mode
         self._collected_frames = []
@@ -407,6 +467,44 @@ class IrisGateGUI:
     def _on_register(self):
         self._show_register_dialog()
 
+    # -- Switch Camera (Webcam / Mobile IP / DroidCam) --
+    def _on_switch_camera(self):
+        src = self.cam_entry.get().strip()
+        if not src:
+            return
+        try:
+            new_cam = Camera(cam_id=src, width=CAPTURE_W, height=CAPTURE_H)
+            new_cam.warm_up(3)
+            old_cam = self.cam
+            self.cam = new_cam
+            self.cam_id = src
+            if old_cam is not None:
+                old_cam.release()
+            self._show_status(f"✔ Connected to camera: {src}", "#4caf50")
+        except Exception as e:
+            messagebox.showerror("Camera Error",
+                                 f"Cannot open camera '{src}':\n{e}",
+                                 parent=self.root)
+
+    # -- Clear DB --
+    def _on_clear_db(self):
+        if not messagebox.askyesno(
+            "Clear Employees",
+            "Delete all registered employees from company.db?\n"
+            "(Use this to clear old mismatched registrations and re-register cleanly.)",
+            parent=self.root,
+        ):
+            return
+        pin = simpledialog.askstring("Admin PIN", "Enter Admin PIN to clear DB:",
+                                     show="*", parent=self.root)
+        if pin is None:
+            return
+        ok, msg = self.system.clear_employees(pin)
+        color = "#4caf50" if ok else "#e94560"
+        if ok:
+            self._clear_info()
+        self._show_status(("✔  " if ok else "✘  ") + msg, color)
+
     # -- Unlock --
     def _on_unlock(self):
         pin = simpledialog.askstring("Admin Unlock", "Enter Admin PIN:",
@@ -430,6 +528,31 @@ class IrisGateGUI:
 
     def _do_process(self, frames, mode):
         try:
+            if mode == "register":
+                # For register mode, frames are enrollment captures (skip verify!)
+                data = self._register_data
+                pin = data.get("pin", "")
+                ok, msg = self.system.register(
+                    admin_pin=pin,
+                    emp_id=data["emp_id"],
+                    name=data["name"],
+                    age=data["age"],
+                    job=data["job"],
+                    dept=data["dept"],
+                    eye_images=frames,
+                    overwrite=data.get("overwrite", False),
+                )
+                color = "#4caf50" if ok else "#e94560"
+                self.root.after(0, self._show_status,
+                                ("✔  " if ok else "✘  ") + msg, color)
+                if ok:
+                    self.root.after(0, self._show_info,
+                                   {"id": data["emp_id"], "name": data["name"],
+                                    "job": data["job"], "department": data["dept"],
+                                    "age": data["age"]},
+                                   0.0, "✔ Registered", "#4caf50")
+                return
+
             granted, info, score, reason = self.system.verify(frames)
 
             if mode == "verify":
@@ -470,30 +593,6 @@ class IrisGateGUI:
                 else:
                     self.root.after(0, self._show_status,
                                    f"✘  Cannot check out – {reason}", "#e94560")
-
-            elif mode == "register":
-                # For register mode, frames are enrollment captures
-                data = self._register_data
-                pin = data.get("pin", "")
-                ok, msg = self.system.register(
-                    admin_pin=pin,
-                    emp_id=data["emp_id"],
-                    name=data["name"],
-                    age=data["age"],
-                    job=data["job"],
-                    dept=data["dept"],
-                    eye_images=frames,
-                    overwrite=data.get("overwrite", False),
-                )
-                color = "#4caf50" if ok else "#e94560"
-                self.root.after(0, self._show_status,
-                                ("✔  " if ok else "✘  ") + msg, color)
-                if ok:
-                    self.root.after(0, self._show_info,
-                                   {"id": data["emp_id"], "name": data["name"],
-                                    "job": data["job"], "department": data["dept"],
-                                    "age": data["age"]},
-                                   0.0, "✔ Registered", "#4caf50")
         except Exception as e:
             log.exception("Processing failed")
             self.root.after(0, self._show_status, f"Error: {e}", "#e94560")
@@ -603,9 +702,18 @@ class IrisGateGUI:
         self.root.mainloop()
 
     def _on_close(self):
-        self.cam.release()
+        if self.cam is not None:
+            self.cam.release()
         try:
             self.eye_det.close()
+        except Exception:
+            pass
+        try:
+            self.system.close()
+        except Exception:
+            pass
+        try:
+            self.attendance.conn.close()
         except Exception:
             pass
         self.root.destroy()
@@ -623,8 +731,8 @@ def main():
                     help="Employee database path")
     ap.add_argument("--key", default="secret.key",
                     help="Encryption key file")
-    ap.add_argument("--camera", type=int, default=0,
-                    help="Camera device ID")
+    ap.add_argument("--camera", type=str, default="0",
+                    help="Camera device ID (0, 1, ...) or mobile stream URL")
     ap.add_argument("--serial", type=str, default=None,
                     help="Serial port for door control")
     args = ap.parse_args()
