@@ -32,6 +32,15 @@ IRISGATE/
 > - `attendance.db` (check-in/check-out attendance database)
 > - `secret.key` (Fernet encryption key)
 
+## 📦 Dataset
+
+The eye images used to train and evaluate the model are **not included in this repository** - only the code, the trained models and the evaluation report are published here. Download the dataset from its original source and point the training/evaluation commands at the downloaded folder (`--data <path>`).
+
+- **CASIA-Iris-Thousand** - Center for Biometrics and Security Research (CASIA), official page: http://www.cbsr.ia.ac.cn/china/Iris%20Databases%20CH.asp
+- Kaggle mirror: https://www.kaggle.com/datasets/sondosaabed/casia-iris-thousand
+
+This project uses a 100-subject subset of that dataset (20,000 images in total).
+
 ---
 
 ## ⚙️ Installation
