@@ -43,6 +43,45 @@ class IrisSegment:
 
         return True, f"Good quality – blur: {blur_score:.1f}"
 
+    def clarity_score(self, eye_crop):
+        """Compute a 0–100% iris clarity/readiness score.
+
+        Combines sharpness (Laplacian variance), lighting balance, and
+        crop resolution/contrast. Returns (pct: int, ok: bool, reason: str).
+        """
+        if eye_crop is None or eye_crop.size == 0:
+            return 0, False, "No eye crop"
+
+        gray = cv2.cvtColor(eye_crop, cv2.COLOR_BGR2GRAY) if eye_crop.ndim == 3 else eye_crop
+        h, w = gray.shape
+        blur_score = float(cv2.Laplacian(gray, cv2.CV_64F).var())
+        brightness = float(np.mean(gray))
+        contrast = float(np.std(gray))
+
+        # 1. Sharpness score (0..1)
+        sharp_s = min(1.0, blur_score / 120.0)
+
+        # 2. Brightness score (0..1), peak in [75, 185]
+        if brightness < self.min_brightness or brightness > self.max_brightness:
+            light_s = 0.0
+        elif 75 <= brightness <= 185:
+            light_s = 1.0
+        elif brightness < 75:
+            light_s = (brightness - self.min_brightness) / max(1.0, 75.0 - self.min_brightness)
+        else:
+            light_s = (self.max_brightness - brightness) / max(1.0, self.max_brightness - 185.0)
+
+        # 3. Contrast & resolution score (0..1)
+        res_s = min(1.0, min(h, w) / 56.0)
+        cont_s = min(1.0, contrast / 45.0)
+        detail_s = 0.5 * res_s + 0.5 * cont_s
+
+        pct = int(round((0.45 * sharp_s + 0.25 * light_s + 0.30 * detail_s) * 100))
+        pct = max(0, min(100, pct))
+
+        ok, reason = self.check_quality(eye_crop)
+        return pct, ok, reason
+
     # ------------------------------------------------------------------
     # Preprocessing (matches IrisNet training pipeline)
     # ------------------------------------------------------------------
