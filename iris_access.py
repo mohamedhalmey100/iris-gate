@@ -47,6 +47,14 @@ from collections import deque
 
 import cv2
 import numpy as np
+
+try:
+    from iris_decision import Policy, decide, frame_score_matrix
+except ImportError as _e:  # iris_decision.py must sit next to this file
+    raise ImportError(
+        "iris_decision.py is missing. Copy it into the same folder as "
+        "iris_access.py - it holds the accept/reject policy."
+    ) from _e
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -87,7 +95,7 @@ def segment_iris(img, fallback=False):
     circles = cv2.HoughCircles(
         blur, cv2.HOUGH_GRADIENT, dp=1.5, minDist=m,
         param1=100, param2=30,
-        minRadius=int(m * 0.15), maxRadius=int(m * 0.5),
+        minRadius=int(m * 0.08), maxRadius=int(m * 0.48),
     )
     if circles is not None:
         x, y, r = circles[0][0]
@@ -100,7 +108,7 @@ def segment_iris(img, fallback=False):
     x0, x1 = max(x - r, 0), min(x + r, w)
     y0, y1 = max(y - r, 0), min(y + r, h)
     crop = gray[y0:y1, x0:x1]
-    if crop.size == 0 or min(crop.shape) < 32:
+    if crop.size == 0 or min(crop.shape) < 20:
         return None
     crop = cv2.resize(crop, (IMG_SIZE, IMG_SIZE))
     clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
@@ -682,6 +690,9 @@ class SecureStore:
             (time.time(), emp_id, float(score), int(granted), reason))
         self.conn.commit()
 
+    def close(self):
+        self.conn.close()
+
 
 # ---------------------------------------------------------------------------
 # Door callback (pyserial with fallback)
@@ -725,7 +736,9 @@ class IrisAccessSystem:
     def __init__(self, model_path="iris_model.pt", db_path="company.db",
                  key_path="secret.key", door_callback=None, liveness_fn=None,
                  max_fails=5, window_s=60, lock_s=120,
-                 min_enroll_images=3, device="cpu"):
+                 min_enroll_images=4, device="cpu",
+                 margin=0.08, enroll_thr=0.35,
+                 min_valid_frames=3, min_frame_hits=2):
         ckpt = torch.load(model_path, map_location=device, weights_only=False)
         backbone = ckpt.get("backbone", "mobilenet_v3_small")
         self.model = IrisNet(pretrained=False, backbone=backbone)
@@ -733,6 +746,10 @@ class IrisAccessSystem:
         self.model.to(device).eval()
         self.device = device
         self.threshold = float(ckpt["threshold"])
+        # Where the numbers came from. Overwritten by set_policy()
+        # once calibrate.py has measured them on the real camera.
+        self._threshold_source = "checkpoint (Kaggle test set)"
+        self._margin_source = "default, not measured"
         log.info("Threshold=%.3f | Training EER=%.2f%%",
                  self.threshold, ckpt.get("eer", 0) * 100)
 
@@ -741,9 +758,47 @@ class IrisAccessSystem:
         self.liveness_fn = liveness_fn
         self.max_fails, self.window_s, self.lock_s = max_fails, window_s, lock_s
         self.min_enroll_images = min_enroll_images
+        # Margin between the best and second-best identity. A small margin means
+        # the top match is not trustworthy, even if it clears the threshold.
+        self.margin = margin
+        # Looser threshold used only while enrolling (consistency of the captures
+        # with their own centroid). Verification keeps self.threshold.
+        self.enroll_thr = enroll_thr
+        self.min_valid_frames = min_valid_frames
+        self.min_frame_hits = min_frame_hits
         self._fails = deque()
         self._locked_until = 0.0
         self._load_cache()
+        self._build_policy()
+
+    def _build_policy(self):
+        """One place that says how a decision is made.
+
+        threshold/margin are NOT measured numbers until calibrate.py has been
+        run on this camera. threshold_source/margin_source say where they came
+        from so a log line never implies more certainty than we have.
+        """
+        self.policy = Policy(
+            threshold=float(self.threshold),
+            margin=float(self.margin),
+            min_valid_frames=int(self.min_valid_frames),
+            min_frame_hits=int(self.min_frame_hits),
+            threshold_source=self._threshold_source,
+            margin_source=self._margin_source,
+        )
+        log.info("Decision policy: %s", self.policy.describe())
+
+    def set_policy(self, threshold=None, margin=None,
+                   threshold_source="calibrated on camera",
+                   margin_source="calibrated on camera"):
+        """Called by calibrate.py once the real numbers are measured."""
+        if threshold is not None:
+            self.threshold = float(threshold)
+        if margin is not None:
+            self.margin = float(margin)
+        self._threshold_source = threshold_source
+        self._margin_source = margin_source
+        self._build_policy()
 
     def _load_cache(self):
         self.cache = {}
@@ -752,10 +807,14 @@ class IrisAccessSystem:
                                   np.array(rec["embeddings"], dtype=np.float32))
         log.info("Loaded %d employees", len(self.cache))
 
+    def close(self):
+        self.store.close()
+
     @torch.no_grad()
     def embed(self, img):
-        """Compute 128-d embedding from a BGR or grayscale image."""
-        g = segment_iris(img, fallback=False)
+        """Compute 128-d embedding from a BGR or grayscale image (eye crop or full)."""
+        is_crop = img is not None and img.size > 0 and max(img.shape[:2]) <= 260
+        g = segment_iris(img, fallback=is_crop)
         if g is None:
             return None
         x = gray_to_tensor(g).unsqueeze(0).to(self.device)
@@ -764,10 +823,14 @@ class IrisAccessSystem:
         return None if n == 0 else (v / n).astype(np.float32)
 
     def _score(self, embs):
+        # Max cosine similarity, averaged over the captured frames. This is the
+        # same quantity the checkpoint threshold was calibrated on (1-NN cosine),
+        # so the stored threshold is meaningful again.
         scores = {}
         E = np.stack(embs)
         for emp_id, (_, stored) in self.cache.items():
-            scores[emp_id] = float((E @ stored.T).max(axis=1).mean())
+            sim = E @ stored.T
+            scores[emp_id] = float(sim.max(axis=1).mean())
         return scores
 
     @staticmethod
@@ -784,6 +847,16 @@ class IrisAccessSystem:
         log.info("System unlocked by admin")
         return True, "System unlocked"
 
+    def clear_employees(self, admin_pin):
+        """Delete all enrolled employees (requires Admin PIN)."""
+        if not self._check_admin(admin_pin):
+            return False, "Wrong Admin PIN"
+        self.store.conn.execute("DELETE FROM employees")
+        self.store.conn.commit()
+        self._load_cache()
+        log.warning("All employees cleared from database by admin")
+        return True, "All employees cleared. Please re-register."
+
     def register(self, admin_pin, emp_id, name, age, job, dept,
                  eye_images, overwrite=False):
         if not self._check_admin(admin_pin):
@@ -797,19 +870,27 @@ class IrisAccessSystem:
         if len(embs) < self.min_enroll_images:
             return False, "Too many images failed iris detection"
         E = np.stack(embs)
-        pair = E @ E.T
-        if pair[np.triu_indices(len(E), 1)].min() < self.threshold:
-            return False, "Images inconsistent (different eyes or bad quality)"
+        centroid = E.mean(axis=0)
+        centroid = centroid / (np.linalg.norm(centroid) + 1e-12)
+        to_centroid = E @ centroid
+        if float(to_centroid.min()) < self.enroll_thr:
+            return False, ("Captures are inconsistent (different eyes or bad quality). "
+                           "Look straight at the camera and keep the eye still.")
+        consistency_pct = int(round(float(to_centroid.mean()) * 100))
         for other_id, (_, stored) in self.cache.items():
-            if other_id != emp_id and (E @ stored.T).max() >= self.threshold:
+            if other_id == emp_id:
+                continue
+            other_centroid = stored.mean(axis=0)
+            other_centroid = other_centroid / (np.linalg.norm(other_centroid) + 1e-12)
+            if float(centroid @ other_centroid) >= self.threshold + 0.05:
                 return False, f"Iris already registered for employee {other_id}"
         self.store.put(emp_id, {
             "info": {"id": emp_id, "name": name, "age": age,
                      "job": job, "department": dept},
             "embeddings": E.tolist()})
         self._load_cache()
-        log.info("Registered employee %s", emp_id)
-        return True, "Registration successful"
+        log.info("Registered employee %s (consistency=%d%%)", emp_id, consistency_pct)
+        return True, f"Registration successful (Iris recognition readiness: {consistency_pct}%)"
 
     def verify(self, frames):
         now = time.time()
@@ -821,23 +902,37 @@ class IrisAccessSystem:
 
         if isinstance(frames, np.ndarray):
             frames = [frames]
+        n_attempt = len(frames)
         embs = [e for e in (self.embed(f) for f in frames) if e is not None]
         if not embs:
             return self._deny(0.0, "No iris detected")
         if self.liveness_fn is not None and not self.liveness_fn(frames):
             return self._deny(0.0, "Liveness check failed")
 
-        scores = self._score(embs)
-        best_id = max(scores, key=scores.get)
-        best = scores[best_id]
-        if best >= self.threshold:
-            info = self.cache[best_id][0]
-            self.store.log_access(best_id, best, True, "granted")
-            log.info("GRANTED: %s (%.3f)", best_id, best)
-            if self.door_callback:
-                self.door_callback(info)
-            return True, info, best, "Access granted"
-        return self._deny(best, "Access denied")
+        # Per-frame scores, so the policy can demand frame-level evidence
+        # instead of trusting an average that one lucky frame can lift.
+        ids = list(self.cache)
+        templates = [self.cache[i][1] for i in ids]
+        F = frame_score_matrix(embs, templates)
+        d = decide(F, ids, self.policy, n_attempt_frames=n_attempt)
+
+        second = d.second_id if d.second_id is not None else "-"
+        second_s = -1.0 if (d.second_score is None or np.isnan(d.second_score)) else d.second_score
+        marg = -1.0 if not np.isfinite(d.margin) else d.margin
+        log.info("Scores: best=%s %.3f | second=%s %.3f | margin=%.3f | "
+                 "hits=%d/%d frames=%d/%d",
+                 d.best_id, d.best_score, second, second_s, marg,
+                 d.hits, d.n_valid, d.n_valid, n_attempt)
+
+        if not d.granted:
+            return self._deny(d.best_score, d.reason)
+
+        info = self.cache[d.best_id][0]
+        self.store.log_access(d.best_id, d.best_score, True, "granted")
+        log.info("GRANTED: %s (%.3f)", d.best_id, d.best_score)
+        if self.door_callback:
+            self.door_callback(info)
+        return True, info, d.best_score, "Access granted"
 
     def _deny(self, score, reason):
         now = time.time()
