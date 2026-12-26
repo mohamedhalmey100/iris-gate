@@ -1,48 +1,40 @@
 # IRISGATE – Smart Gate Iris Recognition System
 
-**In English:** IRISGATE is an iris-recognition access-control system for smart gates. It runs on a Raspberry Pi with a camera and an Arduino-driven door lock: a PyTorch model (IrisNet with an ArcFace head) identifies a person from a single eye image, a quality gate rejects blurred or badly lit frames before inference, and the door opens over serial when the match passes the threshold. The project includes a desktop GUI for verification, employee registration, check-in and check-out, a headless mode for running on the Pi over SSH, encrypted local storage for employee and attendance records, and the trained weights with an evaluation report. The dataset used for training, validation and testing is a 100-identity, 2,000-image subset of [CASIA-Iris-Thousand](http://www.cbsr.ia.ac.cn/china/Iris%20Databases%20CH.asp), published by the Center for Biometrics and Security Research (CASIA) and also available on [Kaggle](https://www.kaggle.com/datasets/sondosaabed/casia-iris-thousand). The full dataset contains 20,000 images; this project uses only 100 of its subjects. The subset is included under `data/`.
-
-نظام ذكاء اصطناعي متكامل للتحقق من الهوية عبر **قزحية العين (Iris Recognition)** للتحكم في البوابات الذكية، مصمم للعمل على أجهزة **Raspberry Pi** مع كاميرا ومتحكم **Arduino**، ومزود بواجهة رسومية (GUI) ونظام تسجيل حضور وانصراف.
+A complete AI system for identity verification via **Iris Recognition** to control smart gates, designed to run on **Raspberry Pi** devices with a camera and an **Arduino** controller, and equipped with a graphical user interface (GUI) and a check-in/check-out attendance system.
 
 ---
 
-## 📁 هيكل المشروع
+## 📁 Project Structure
 
 ```text
 IRISGATE/
-├── camera.py                        # التحكم في الكاميرا (التقاط، تهيئة، إغلاق)
-├── eye_detect.py                    # اكتشاف العين وتحديد القزحية (MediaPipe + Haar + HoughCircles)
-├── iris_segment.py                  # فحص جودة الصورة (Blur / Brightness) والمعالجة المسبقة (224×224)
-├── iris_access.py                   # الموديل (IrisNet + ArcFace)، التدريب، التقييم، التصدير، والتخزين المشفر
-├── main.py                          # حلقة التشغيل المباشر (GUI / Headless + Serial)
-├── gui.py                           # الواجهة الرسومية الكاملة (فحص، إضافة، دخول/خروج، سجل الحضور)
-├── requirements.txt                 # المكتبات المطلوبة
-├── run_gui.bat / run_gui.sh         # تشغيل الواجهة بضغطة واحدة (Windows / Linux)
-├── iris_model.pt                    # الموديل المدرب (PyTorch Checkpoint)
-├── iris_model_scripted.pt           # نسخة TorchScript الجاهزة للنشر
-├── iris_model_eval_report.json      # تقرير التقييم على مجموعة الاختبار
-├── iris_model_confusion_matrix.npy  # مصفوفة الارتباك (100×100)
-├── data/                            # بيانات التدريب والتحقق والاختبار (CASIA-Iris-Thousand)
-│   ├── folders/train|val|test/      # 1400 / 300 / 300 صورة (100 هوية)
-│   ├── arrays/                      # X_train / X_val / X_test و y_* بصيغة .npy
-│   └── label_mapping.csv            # ربط person_id بالـ label
-├── PROJECT_DOCUMENTATION.md         # التوثيق الفني المفصل للمشروع
-├── CHANGELOG_IMPROVEMENTS.md        # سجل التحسينات على النسخة الأصلية
-└── README.md                        # هذا الملف
+├── camera.py                        # Camera control (capture, init, mobile camera support)
+├── eye_detect.py                    # Eye detection and iris localization (MediaPipe + Iris-Haar + HoughCircles)
+├── iris_segment.py                  # Image quality check, iris sharpness score (0-100%), and preprocessing (224×224)
+├── iris_decision.py                 # Accept/reject decision policy at the frame level (Policy & decide)
+├── iris_access.py                   # Model (IrisNet + ArcFace), training, evaluation, export, and encrypted storage
+├── main.py                          # Live run loop (GUI / Headless + Serial)
+├── gui.py                           # Full graphical interface (verify, register, check-in/out, attendance log)
+├── collect_samples.py               # Tool to collect samples from the camera for calibration
+├── run_gui.bat / run_gui.sh         # Run the interface with one click after unzipping
+├── requirements.txt                 # Required libraries
+├── iris_model.pt                    # Trained model (PyTorch Checkpoint)
+├── iris_model_scripted.pt           # TorchScript version ready for deployment
+├── iris_model_eval_report.json      # Evaluation report on the test set
+├── iris_model_confusion_matrix.npy  # Confusion matrix (100×100)
+├── prepared_iris_data.zip           # Training, validation and test data (1400/300/300)
+├── PROJECT_DOCUMENTATION.md         # Detailed technical documentation for the project
+└── README.md                        # This file
 ```
 
-> **بيانات التدريب:** موجودة في فولدر `data/` جوه الريبو (2000 صورة JPG لـ100 هوية: 1400 تدريب / 300 تحقق / 300 اختبار، مع الـarrays و`label_mapping.csv`).
->
-> **المصدر:** [CASIA-Iris-Thousand](http://www.cbsr.ia.ac.cn/china/Iris%20Databases%20CH.asp) من CASIA / Center for Biometrics and Security Research، ومتاح كذلك على [Kaggle](https://www.kaggle.com/datasets/sondosaabed/casia-iris-thousand). الداتاسيت الكامل فيه 20,000 صورة؛ المشروع هنا استخدم 100 شخص بس منهم (2000 صورة).
-
-> **ملاحظة:** الملفات التالية يتم إنشاؤها تلقائياً عند أول تشغيل ولا تُرفق في الحزمة:
-> - `company.db` (قاعدة بيانات الموظفين المشفرة)
-> - `attendance.db` (قاعدة بيانات الحضور والانصراف)
-> - `secret.key` (مفتاح التشفير Fernet)
+> **Note:** The following files are created automatically on first run and are not included in the package:
+> - `company.db` (encrypted employee database)
+> - `attendance.db` (check-in/check-out attendance database)
+> - `secret.key` (Fernet encryption key)
 
 ---
 
-## ⚙️ التثبيت
+## ⚙️ Installation
 
 ```bash
 pip install -r requirements.txt
@@ -50,16 +42,14 @@ pip install -r requirements.txt
 
 ---
 
-## 🚀 طريقة التشغيل
+## 🚀 How to Run
 
-### 1. تشغيل الواجهة الرسومية (GUI) — الموصى به
+### 1. Run the graphical interface (GUI) — recommended
+You can run it directly with one click after unzipping:
+- **Windows:** double-click `run_gui.bat`
+- **Linux / Raspberry Pi:** run `./run_gui.sh`
 
-يمكنك التشغيل مباشرة بضغطة واحدة:
-- **Windows:** اضغط مرتين على `run_gui.bat`
-- **Linux / Raspberry Pi:** شغّل `./run_gui.sh`
-
-أو يدوياً من الطرفية:
-
+Or manually from the terminal:
 ```bash
 # Windows (PowerShell)
 $env:IRIS_ADMIN_PIN="12345"
@@ -73,66 +63,57 @@ python gui.py --model iris_model.pt
 export IRIS_ADMIN_PIN=12345
 python3 gui.py --model iris_model.pt
 ```
+**GUI features (`gui.py`):**
+- **Verify:** recognize the person and display their details.
+- **Check-In:** record the employee's check-in in the attendance database (`attendance.db`).
+- **Check-Out:** record the employee's check-out and update their status.
+- **Register:** register a new employee (requires `IRIS_ADMIN_PIN`).
+- **Live iris localization:** draw the actual iris circle and pupil center on the camera feed.
 
-**مميزات الواجهة (`gui.py`):**
-- **Verify (فحص):** التعرف على الشخص وعرض بياناته.
-- **Check-In (دخول):** تسجيل دخول الموظف في قاعدة بيانات الحضور (`attendance.db`).
-- **Check-Out (خروج):** تسجيل خروج الموظف وتحديث حالته.
-- **Register (إضافة):** تسجيل موظف جديد (يتطلب `IRIS_ADMIN_PIN`).
-- **تحديد القزحية المباشر:** رسم دائرة القزحية الفعلية ومركز البؤبؤ على بث الكاميرا.
-
-### 2. التشغيل من الطرفية (CLI / Headless على Raspberry Pi)
-
+### 2. Run from the terminal (CLI / Headless on Raspberry Pi)
 ```bash
-# وضع عادي مع نافذة عرض
+# Normal mode with a display window
 python main.py --model iris_model.pt
 
-# وضع بدون شاشة (SSH / Raspberry Pi) مع Arduino
+# Headless mode (SSH / Raspberry Pi) with Arduino
 python main.py --model iris_model.pt --headless --serial /dev/ttyUSB0
 ```
 
 ---
 
-## 🧠 التدريب والتقييم والتصدير
+## 🧠 Training, Evaluation and Export
 
-### البيانات
-
-البيانات جاهزة في فولدر `data/` ومش محتاجة فك ضغط:
-
-```text
-data/
-├── folders/train/   # 1400 صورة تدريب
-├── folders/val/     # 300 صورة تحقق
-├── folders/test/    # 300 صورة اختبار
-├── arrays/          # X_train.npy, X_val.npy, X_test.npy, y_train.npy, y_val.npy, y_test.npy
-└── label_mapping.csv
-```
-
-### التدريب (Train)
-
+### Unzip the data (when retraining or evaluating)
 ```bash
-python iris_access.py train --data data/folders --epochs 30 --out iris_model.pt
+# Linux / macOS
+unzip prepared_iris_data.zip -d prepared_iris_data
+
+# Windows (PowerShell)
+Expand-Archive prepared_iris_data.zip -DestinationPath prepared_iris_data
 ```
 
-### التقييم (Evaluate على Test Set)
-
+### Training (Train)
 ```bash
-python iris_access.py eval --data data/folders/test --model iris_model.pt
+python iris_access.py train --data prepared_iris_data/folders --epochs 30 --out iris_model.pt
 ```
 
-### التصدير للنشر (TorchScript / ONNX)
+### Evaluation (Evaluate on the Test Set)
+```bash
+python iris_access.py eval --data prepared_iris_data/folders/test --model iris_model.pt
+```
 
+### Export for deployment (TorchScript / ONNX)
 ```bash
 python iris_access.py export --model iris_model.pt --onnx
 ```
 
 ---
 
-## 📊 نتائج التقييم الحالية (`iris_model_eval_report.json`)
+## 📊 Current Evaluation Results (`iris_model_eval_report.json`)
 
-| المقياس | القيمة |
+| Metric | Value |
 |---------|--------|
-| **Test Images / Identities** | 300 صورة / 100 هوية |
+| **Test Images / Identities** | 300 images / 100 identities |
 | **Accuracy (1-NN)** | 92.33% |
 | **Macro Precision** | 96.50% |
 | **Macro Recall** | 92.33% |
@@ -144,11 +125,4 @@ python iris_access.py export --model iris_model.pt --onnx
 
 ---
 
-## 🔐 ملاحظات أمنية
-
-- مفاتيح التشفير وقواعد البيانات (`secret.key`, `company.db`, `attendance.db`) مش مرفوعة على الريبو وبتتولد محلياً عند أول تشغيل.
-- الـPIN الإداري بيتقرأ من متغير البيئة `IRIS_ADMIN_PIN` ومش مخزّن في الكود.
-
----
-
-للمزيد من التفاصيل حول البنية البرمجية، الخوارزميات، والأمان، راجع ملف [PROJECT_DOCUMENTATION.md](PROJECT_DOCUMENTATION.md).
+For more details about the software architecture, algorithms, and security, see [PROJECT_DOCUMENTATION.md](PROJECT_DOCUMENTATION.md).
