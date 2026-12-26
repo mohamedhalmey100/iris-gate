@@ -34,6 +34,7 @@ Usage:
 """
 import os
 import argparse
+import getpass
 import sys
 import time
 import threading
@@ -71,21 +72,13 @@ def show(frame, text, color=(255, 255, 255)):
 # Registration flow
 # ---------------------------------------------------------------------------
 
-def do_register(system, cam, eye_det, iris_seg, num_samples=4, timeout_s=15.0, headless=False):
-    expected_pin = os.environ.get("IRIS_ADMIN_PIN", "").strip()
-    if not expected_pin:
-        print("Error: IRIS_ADMIN_PIN environment variable is not set.")
-        return
-
+def do_register(system, cam, eye_det, iris_seg, num_samples=4, timeout_s=20.0, headless=False):
     try:
-        if headless:
-            admin_pin = input("Admin PIN: ").strip()
-        else:
-            admin_pin = getpass.getpass("Admin PIN: ").strip()
+        admin_pin = input("Admin PIN: ").strip() if headless else getpass.getpass("Admin PIN: ").strip()
     except Exception:
         admin_pin = input("Admin PIN: ").strip()
 
-    if admin_pin != expected_pin:
+    if not system._check_admin(admin_pin):
         print("Wrong PIN. Registration denied.")
         return
 
@@ -107,6 +100,7 @@ def do_register(system, cam, eye_det, iris_seg, num_samples=4, timeout_s=15.0, h
     print(f"Capturing {num_samples} eye samples for {name} ({emp_id}). Look at the camera...")
     eye_images = []
     deadline = time.time() + timeout_s
+    last_cap = 0.0
 
     while len(eye_images) < num_samples and time.time() < deadline:
         frame = cam.get_frame()
@@ -114,12 +108,13 @@ def do_register(system, cam, eye_det, iris_seg, num_samples=4, timeout_s=15.0, h
             continue
 
         eye_crop, display_frame, _ = eye_det.get_eye(frame, annotate=not headless)
-        if eye_crop is not None:
+        now = time.time()
+        if eye_crop is not None and (now - last_cap >= 0.35):
             ok, _ = iris_seg.check_quality(eye_crop)
             if ok:
-                eye_images.append(frame.copy())
+                eye_images.append(eye_crop.copy())
+                last_cap = now
                 print(f"Captured sample {len(eye_images)}/{num_samples}")
-                time.sleep(0.25)
 
         if not headless:
             show(display_frame, f"Enrolling {emp_id}: {len(eye_images)}/{num_samples}", (0, 255, 255))
@@ -130,7 +125,7 @@ def do_register(system, cam, eye_det, iris_seg, num_samples=4, timeout_s=15.0, h
         print(f"Capture incomplete ({len(eye_images)}/{num_samples} samples). Registration cancelled.")
         return
 
-    result = system.register(
+    ok, msg = system.register(
         admin_pin=admin_pin,
         emp_id=emp_id,
         name=name,
@@ -140,84 +135,6 @@ def do_register(system, cam, eye_det, iris_seg, num_samples=4, timeout_s=15.0, h
         eye_images=eye_images,
         overwrite=False,
     )
-    print("Registration result:", result)
-    expected_pin = os.environ.get("IRIS_ADMIN_PIN", "").strip()
-    if not expected_pin:
-        print("Error: IRIS_ADMIN_PIN environment variable is not set.")
-        return
-
-    try:
-        if headless:
-            entered_pin = input("Admin PIN: ").strip()
-        else:
-            entered_pin = getpass.getpass("Admin PIN: ").strip()
-    except Exception:
-        entered_pin = input("Admin PIN: ").strip()
-
-    if entered_pin != expected_pin:
-        print("Wrong PIN. Registration denied.")
-        return
-
-    emp_id = input("Employee ID: ").strip()
-    name = input("Name: ").strip()
-    age_raw = input("Age: ").strip()
-    job = input("Job: ").strip()
-    department = input("Department: ").strip()
-
-    if not emp_id or not name:
-        print("ID and Name are required.")
-        return
-
-    try:
-        age = int(age_raw) if age_raw else 0
-    except ValueError:
-        age = 0
-
-    info = {
-        "id": emp_id,
-        "name": name,
-        "age": age,
-        "job": job,
-        "department": department,
-    }
-
-    print(f"Capturing samples for {name} ({emp_id}). Look at the camera...")
-    ok, msg = system.register_from_camera(cam, info) if hasattr(system, "register_from_camera") else (False, "Register method missing")
-    print(msg)
-    import getpass
-    pin = getpass.getpass("Admin PIN: ")
-    if not system._check_admin(pin):
-        print("Wrong PIN. Registration denied.")
-        return
-    emp_id = input("Employee ID: ").strip()
-    name   = input("Name: ").strip()
-    age    = input("Age: ").strip()
-    job    = input("Job title: ").strip()
-    dept   = input("Department: ").strip()
-
-    n_needed = 4
-    print(f"Employee should look at the camera ({n_needed} captures)...")
-    frames = []
-    t0 = time.time()
-    timeout = 25
-    gap = 0.7
-    last_capture = 0.0
-
-    while len(frames) < n_needed and time.time() - t0 < timeout:
-        f = cam.get_frame()
-        if f is None:
-            continue
-        if not headless:
-            show(f, f"Registering ({len(frames)}/{n_needed})", (0, 255, 255))
-        now = time.time()
-        if now - last_capture >= gap and segment_iris(f) is not None:
-            frames.append(f.copy())
-            last_capture = now
-
-    if len(frames) < n_needed:
-        print("Capture failed: iris not clear enough. Try again.")
-        return
-    ok, msg = system.register(pin, emp_id, name, age, job, dept, frames)
     print(("OK: " if ok else "FAIL: ") + msg)
 
 
@@ -259,7 +176,8 @@ def run_main():
     ap.add_argument("--model", default="iris_model.pt", help="Trained model checkpoint")
     ap.add_argument("--db", default="company.db", help="Employee database path")
     ap.add_argument("--key", default="secret.key", help="Encryption key file")
-    ap.add_argument("--camera", type=int, default=0, help="Camera device ID")
+    ap.add_argument("--camera", type=str, default="0",
+                    help="Camera device ID (0, 1, ...) or mobile stream URL")
     ap.add_argument("--headless", "--no-gui", action="store_true",
                     help="Run without display (SSH / Raspberry Pi)")
     ap.add_argument("--serial", type=str, default=None,
@@ -326,7 +244,7 @@ def run_main():
             if eye_crop is not None:
                 ok, quality_msg = iris_seg.check_quality(eye_crop)
                 if ok:
-                    buf.append(frame.copy())  # store full frame for model's own segment_iris()
+                    buf.append(eye_crop.copy())  # pass clean eye crop, not full frame
                 # If quality fails, just skip this frame (don't clear buffer)
             else:
                 # No face/eye detected → reset buffer after a grace period
