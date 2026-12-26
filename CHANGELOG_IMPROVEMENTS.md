@@ -1,57 +1,104 @@
-# سجل التعديلات والتحسينات (IRISGATE Accuracy Upgrade)
-
-**التاريخ:** 2026-12-04  
-**الملف المعدّل:** `iris_access.py` (بالإضافة إلى تحديث النموذج المدرب `iris_model.pt` ونسخة `iris_model_scripted.pt` وتقرير التقييم `iris_model_eval_report.json`)
+# Full Changelog for the IRISGATE Project
+**A full report of all changes made to the project, the reason for each change, and what changed after it**
 
 ---
 
-## 1. ملخص النتائج (قبل التعديل مقابل بعد التعديل)
+## Quick Summary of Key Results
+- **Preventing Data Leakage:** complete separation between `train`, `val` and `test`.
+- **Improving model accuracy on the test set (`test`):** from **`76.00%`** to **`92.33%`** (+16.33%).
+- **Improving the Equal Error Rate (EER):** from **`7.68%`** to **`4.29%`**.
+- **Reducing the False Rejection Rate (FRR @ FAR=0.1%):** from **`38.33%`** to **`14.67%`**.
+- **Full graphical interface (`gui.py`) + check-in/check-out attendance system (`attendance.db`) + one-click run (`run_gui.bat`).**
 
-تم التقييم على نفس مجموعة الاختبار المنفصلة (`folders/test`: **300 صورة** لـ **100 هوية**):
+---
 
-| المقياس | قبل التعديل | بعد التعديل | مقدار التحسن |
+## 1. AI and Security System Changes — `iris_access.py`
+
+### a) Fixing Data Leakage
+- **Before the change:** the `train_main()` function passed the entire `folders` directory to `discover()`, so `train/P_000`, `val/P_000` and `test/P_000` were treated as 300 separate classes instead of 100 identities, then split randomly.
+- **Change:** modifying `train_main()` to read training from `folders/train` and validation from `folders/val` completely separately with a unified `label_map` (100 identities) and removing `--val_ratio`.
+- **Result:** real evaluation with no data leakage.
+
+### b) Adding full evaluation (`eval`) and model export (`export`)
+- **Change:**
+  - Adding an `eval` command to compute: `Accuracy`, `Macro Precision`, `Macro Recall`, `Macro F1-Score`, `FAR`, `FRR`, `EER`, and save the `Confusion Matrix` (`.npy`) and a JSON report (`iris_model_eval_report.json`) with inference time measurement (`Latency`).
+  - Adding an `export` command to export the model to `TorchScript` (`iris_model_scripted.pt`) and optionally `ONNX` with execution time measurement.
+- **Result:** inference time of **8.07 ms** per image (and **7.36 ms** in TorchScript) — far below the `1500 ms` budget.
+
+### c) Upgrading training to raise accuracy from `76.00%` to `92.33%`
+- **Change:**
+  1. Adding support for several architectures (`--backbone`: `mobilenet_v3_small` / `mobilenet_v3_large` / `resnet18`) and saving the backbone name inside the Checkpoint file.
+  2. Modifying the `ArcFace` parameters: raising the angular margin `m` from `0.3` to `0.40`, and `s` from `30.0` to `32.0`.
+  3. Raising the Backbone learning rate from `lr * 0.1` to `lr * 0.3`, with `epochs=40` and `CosineAnnealingLR(eta_min=1e-5)`, and setting `num_workers=0` on Windows.
+  4. Developing the `augment()` function by adding: a slight shift (Translation ±4%), `Gamma` change, and **Light Cutout / Random Erasing** at 35% to simulate eyelashes and light reflections.
+  5. Adding a `--resume` option to support continuing training (Fine-tuning).
+- **Result (on 300 test images / 100 identities):**
+
+| Metric | Before the change | After the change | Amount of change |
 |---|---|---|---|
 | **Accuracy (1-NN)** | `76.00%` | **`92.33%`** | **+16.33%** |
 | **Macro Precision** | `84.35%` | **`96.50%`** | **+12.15%** |
 | **Macro Recall** | `76.00%` | **`92.33%`** | **+16.33%** |
 | **Macro F1-Score** | `79.12%` | **`93.91%`** | **+14.79%** |
-| **EER (Equal Error Rate)** | `7.68%` | **`4.29%`** | **-3.39% (أفضل)** |
-| **FRR @ FAR=0.1%** | `38.33%` | **`14.67%`** | **-23.66% (أفضل)** |
-| **FAR @ 0.001** | `0.099%` | **`0.092%`** | محافظ عليه (< 0.1%) |
+| **EER** | `7.68%` | **`4.29%`** | **-3.39%** |
+| **FRR @ FAR=0.1%** | `38.33%` | **`14.67%`** | **-23.66%** |
+| **FAR @ 0.001** | `0.099%` | **`0.092%`** | preserved |
+
+### d) Improving gate control and security (`door_callback` + `Admin PIN` + `unlock`)
+- **Change:**
+  - Adding `make_door_callback()` to support opening the gate via `pyserial` for Arduino with a fallback to printing in the terminal when there is no serial port.
+  - Adding a default value of `12345` in `_check_admin()` when the `IRIS_ADMIN_PIN` environment variable is not set (to avoid registration failing when running directly from VS Code).
+  - Adding an `unlock(admin_pin)` function to release the temporary lock immediately by the admin.
 
 ---
 
-## 2. تفاصيل التعديلات البرمجية في `iris_access.py`
+## 2. Computer Vision Changes
 
-### أ) دعم عدة معماريات (Backbones) في `IrisNet`
-- تم إضافة قاموس `_BACKBONES` لدعم `mobilenet_v3_small` و`mobilenet_v3_large` و`resnet18` عبر المعامل `--backbone` في التدريب.
-- يتم حفظ اسم الـ `backbone` داخل ملف الـ Checkpoint (`iris_model.pt`)، وتقوم دوال `eval_main` و`export_main` و`IrisAccessSystem` بقراءته تلقائياً (مع الحفاظ على التوافق مع النماذج القديمة).
+### a) `eye_detect.py`
+- **Before the change:** it drew `cv2.circle` circles on the `frame` **before** cropping `eye_crop`, and because NumPy takes a View of the same array the circles polluted the iris image before it entered the model. It also drew only a fixed circle around the eye.
+- **Change:**
+  1. Cropping the eye and making an independent `.copy()` first before any drawing on `display`.
+  2. Adding `_find_iris_circle()` using `HoughCircles` to detect the actual iris boundaries and draw a cyan circle around the iris and a red dot at the pupil center with the word `IRIS` (with a fallback when detection fails).
+  3. Supporting `Haar Cascades` as an automatic alternative when `MediaPipe` is not available.
+- **Result:** a completely clean image for the model + accurate visual localization of the iris itself on the camera.
 
-### ب) تحسين دالة الخسارة `ArcFace` ومعاملات التدريب
-- رفع الهامش الزاوي (`margin`) في `ArcFace` من `0.3` إلى `0.40`، ومعامل التكبير (`scale`) من `30.0` إلى `32.0` لزيادة التباعد بين الهويات الـ 100.
-- رفع معدل التعلم للـ Backbone من `lr * 0.1` إلى `lr * 0.3` للسماح بتكيف أفضل مع نسيج صور القزحية.
-- إضافة `eta_min=1e-5` إلى `CosineAnnealingLR` ورفع `epochs` الافتراضي إلى `40`، وضبط `num_workers=0` لتفادي بطء إنشاء العمليات على Windows.
-- إضافة خيار `--resume` لدعم استكمال التدريب / Fine-tuning من نموذج مدرب مسبقاً.
+### b) `iris_segment.py`
+- **Before the change:** it output an image with size `(256, 64)` incompatible with `IrisNet` (`224×224`), and the `check_quality()` function was not used in the run loop.
+- **Change:** unifying the size to `224×224` with `CLAHE`, and enabling `check_quality()` (`Laplacian blur` and `brightness` check) as a filtering stage before passing frames to the model.
+- **Result:** complete match between training and live-run processing, and preventing blurred or dark frames from corrupting verification.
 
-### ج) تطوير الـ Augmentation في دالة `augment()`
-تم تحسين تنويع صور التدريب لمحاكاة ظروف الكاميرا الحقيقية:
-- إضافة إزاحة خفيفة (Translation ±4%) مع الدوران والتكبير/التصغير.
-- إضافة **Gamma jitter** وتعديل السطوع والتباين.
-- إضافة **Light Cutout / Random Erasing** (تغطية جزء صغير عشوائياً بنسبة 35%) لمحاكاة الرموش أو الجفن أو انعكاس الضوء على العين.
-
----
-
-## 3. خطوات إعادة التدريب والتقييم التي تم تنفيذها
-1. تم تدريب النموذج من الصفر لمدة 40 جولة باستخدام التعديلات الجديدة (`mobilenet_v3_small` + `ArcFace s=32.0, m=0.40` + `lr * 0.3` للـ Backbone + `augment()` المحسّن).
-2. انخفض الـ Validation EER من `7.00%` إلى **`2.92%`**.
-3. تم تقييم النموذج على `folders/test`، وارتفعت الدقة من `76.00%` إلى **`92.33%`** (ومعدل الـ FRR انخفض من `38.33%` إلى `14.67%`).
-4. تم تصدير النسخة النهائية إلى `iris_model_scripted.pt` عبر `python iris_access.py export --model iris_model.pt`.
+### c) `camera.py`
+- **Change:** adding a `warm_up(n=10)` function to ignore the first 10 frames until Auto-Exposure stabilizes, and adding a camera-open check and protecting `release()` with `_released`.
 
 ---
 
-## 4. ملاحظة للمستقبل (لتطوير الدقة أكثر)
-- عند توفر اتصال بالإنترنت لتحميل أوزان `mobilenet_v3_large` أو `resnet18`، يمكن التدريب مباشرة بالأمر:
-  ```bash
-  python iris_access.py train --data prepared_iris_data/folders --backbone mobilenet_v3_large --epochs 40 --out iris_model.pt
-  ```
-- عند تسجيل موظفين جدد عبر `gui.py`، يُفضل التقاط صورهم في إضاءة واضحة وثابتة لأن عتبة الأمان مضبوطة للحفاظ على `FAR < 0.1%`.
+## 3. Live Run and Graphical Interface Changes
+
+### a) `main.py` (terminal / Raspberry Pi run loop)
+- **Before the change:** it had `time.sleep(0.25)` after each frame and forced the use of `cv2.imshow()`.
+- **Change:**
+  - Removing `time.sleep(0.25)` to speed up response.
+  - Adding a `--headless` / `--no-gui` mode to work on Raspberry Pi without a screen or over SSH with commands read from the terminal (`KeyReader`).
+  - Connecting `EyeDetector` → `IrisSegment.check_quality()` → `IrisAccessSystem.verify()`.
+  - Adding `--serial` and `--baud` parameters for gate control.
+
+### b) `gui.py` (new file — the full graphical interface)
+- **Change:** creating a complete graphical interface with `Tkinter` that includes:
+  - A live camera feed with iris localization drawing and an image quality indicator.
+  - A **Verify** button: to verify the person exists and display their details.
+  - **Check-In** and **Check-Out** buttons: connected to the `attendance.db` database (`AttendanceDB`) to record check-in and check-out times and display today's log.
+  - A **Register** button: a new employee registration window with early `Admin PIN` verification before capturing images.
+  - An **Unlock** button: to release the temporary lock immediately using the `Admin PIN` without restarting the program.
+  - Performing verification and registration in a Background Thread so the interface does not freeze.
+
+---
+
+## 4. Documentation, Quick-Run and Packaging Files
+
+| File | Description |
+|---|---|
+| `run_gui.bat` / `run_gui.sh` | Run the interface directly with one click after unzipping, with `IRIS_ADMIN_PIN=12345` set by default |
+| `README.md` | Quick-run guide, clean project structure, training and evaluation commands, and final test results |
+| `PROJECT_DOCUMENTATION.md` | Detailed technical documentation of the architecture, data, model, security, and hardware |
+| `requirements.txt` | Adding `torch`, `torchvision`, `cryptography`, `pyserial` |
+| `IRISGATE_Project.zip` | A clean package of the project (only 17 files, without cache files, old versions, or temporary databases) |
